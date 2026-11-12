@@ -21,8 +21,25 @@
   "healthBuff": {
     "command": "hpbuff",
     "attribute": "MaxHealth",
-    "maxPercent": 100,
-    "pollSec": 30
+    "maxPoints": 1000,
+    "pollSec": 30,
+    "rewards": [
+      {
+        "name": "quest",
+        "event": "PlayerQuestComplete",
+        "where": {
+          "Quest": ".*"
+        },
+        "points": 5
+      },
+      {
+        "name": "nested",
+        "event": "PlayerJoinNest",
+        "idField": "ChildAlderonId",
+        "nameField": "ChildName",
+        "points": 25
+      }
+    ]
   },
   "commands": {
     "heal": {

@@ -168,7 +168,7 @@ test('webhook allowFrom rejects senders that are not listed', async () => {
   allowed.stop();
 });
 
-import { HealthBuffs, attrValueIn, alderonIdsIn } from '../src/buffs.js';
+import { HealthBuffs, attrValueIn, alderonIdsIn, rewardsFor } from '../src/buffs.js';
 
 test('attrValueIn / alderonIdsIn read RCON replies', () => {
   assert.equal(attrValueIn('(getattr 123-456-789 MaxHealth): MaxHealth: 1500.5'), 1500.5);
@@ -177,44 +177,63 @@ test('attrValueIn / alderonIdsIn read RCON replies', () => {
   assert.deepEqual(alderonIdsIn('Name: Bob / AGID: 123-456-789\nName: Al / AGID: 111-222-333 / 123-456-789'), ['123-456-789', '111-222-333']);
 });
 
-test('health buff: applies once, survives resets, never stacks, comes off cleanly', async () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'buff-')), 'buffs.json');
-  const game = { hp: 1000, sets: 0 };
-  const send = async (cmd) => {
+function fakeGame(hp = 1000) {
+  const game = { hp, mods: 0, online: true };
+  game.send = async (cmd) => {
     const [name, id, , value] = cmd.split(' ');
-    if (name === 'playerinfo') return cmd.includes('Bob') ? 'Name: Bob / AGID: 123-456-789' : 'Player not found';
-    if (name === 'playerinfoall') return 'Total Players: 1.\nName: Bob / AGID: 123-456-789';
+    if (name === 'playerinfo') return cmd.includes('Bob') && game.online ? 'Name: Bob / AGID: 123-456-789' : 'Player not found';
+    if (name === 'playerinfoall') return game.online ? 'Total Players: 1.\nName: Bob / AGID: 123-456-789' : 'Total Players: 0.';
+    if (!game.online) return 'Player not found';
     if (name === 'getattr') return `(${cmd}): MaxHealth: ${game.hp}`;
-    if (name === 'setattr') { assert.equal(id, '123-456-789'); game.hp = Number(value); game.sets++; return ''; }
+    if (name === 'modattr') { assert.equal(id, '123-456-789'); game.hp += Number(value); game.mods++; return ''; }
+    if (name === 'setattr') { game.hp = Number(value); return ''; }
     return '';
   };
-  const mk = () => new HealthBuffs({ file, send });
+  return game;
+}
+const tmpBuffFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'buff-')), 'buffs.json');
+const BOB = '123-456-789';
+
+test('bonus health: survives resets, never stacks, adds up, comes off cleanly', async () => {
+  const file = tmpBuffFile();
+  const game = fakeGame();
+  const mk = () => new HealthBuffs({ file, send: game.send, maxPoints: 100 });
   let buffs = mk();
 
-  assert.match(await buffs.command(['20', 'Bob'], { by: 'admin' }), /permanent \+20%/);
-  assert.equal(game.hp, 1200);
+  assert.match(await buffs.command(['20', 'Bob'], { by: 'admin' }), /gained 20 permanent bonus health, total 20/);
+  assert.equal(game.hp, 1020);
   await buffs.sweep(); await buffs.sweep();
-  assert.equal(game.hp, 1200, 'intact buff is left alone');
-  assert.equal(game.sets, 1);
+  assert.equal(game.hp, 1020, 'bonus that is in place is left alone');
+  assert.equal(game.mods, 1);
 
-  buffs = mk(); // bot restart must not re-apply on top of itself
+  buffs = mk(); // bot restart must not add it again
   await buffs.sweep();
+  assert.equal(game.hp, 1020);
+
+  game.hp = 1100; // back from character select at a higher growth: stats rebuilt
+  await buffs.sweep();
+  assert.equal(game.hp, 1120);
+
+  // earning more while the old bonus is in place adds only the new points
+  assert.deepEqual(await buffs.award(BOB, 30, { name: 'Bob', why: 'quest' }), { status: 'applied', added: 30, total: 50 });
+  assert.equal(game.hp, 1150);
+
+  game.hp = 1100; // reset, then earn more before the bot noticed: whole bonus goes back on once
+  await buffs.award(BOB, 10, { why: 'nest' });
+  assert.equal(game.hp, 1160);
+
+  // two rewards at the same moment don't interleave
+  await Promise.all([buffs.award(BOB, 5), buffs.award(BOB, 5), buffs.check(BOB)]);
+  assert.equal(game.hp, 1170);
+
+  const capped = await buffs.award(BOB, 500); // maxPoints 100
+  assert.equal(capped.added, 30);
   assert.equal(game.hp, 1200);
+  assert.equal((await buffs.award(BOB, 1)).status, 'capped');
 
-  game.hp = 1100; // level-up: game recalculated the base
-  await buffs.sweep();
-  assert.equal(game.hp, 1320);
-
-  game.hp = 1100; // relog: reset again
-  assert.equal(await buffs.check('123-456-789'), 'applied');
-  assert.equal(game.hp, 1320);
-
-  await buffs.command(['50', 'Bob'], { by: 'admin' }); // resize measures from the base, not the buffed value
-  assert.equal(game.hp, 1650);
-
-  assert.match(await buffs.command(['500', 'Bob']), /between 1 and 100/);
+  assert.match(await buffs.command(['list']), /Bob \+100/);
   assert.match(await buffs.command(['20', 'Nobody']), /Can't find/);
-  assert.match(await buffs.command(['list']), /Bob \+50%/);
+  assert.match(await buffs.command(['1.5', 'Bob']), /whole number/);
 
   assert.match(await buffs.command(['off', 'Bob']), /removed/);
   assert.equal(game.hp, 1100);
@@ -223,10 +242,34 @@ test('health buff: applies once, survives resets, never stacks, comes off cleanl
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {});
 });
 
-test('health buff: a SetAttr that does nothing is reported, not recorded', async () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'buff-')), 'buffs.json');
+test('bonus health: points earned while unreadable are stored and applied later', async () => {
+  const game = fakeGame();
+  const buffs = new HealthBuffs({ file: tmpBuffFile(), send: game.send });
+  game.online = false;
+  assert.deepEqual(await buffs.award(BOB, 25, { name: 'Bob' }), { status: 'unreadable', added: 25, total: 25 });
+  assert.equal(game.hp, 1000);
+  game.online = true;
+  await buffs.sweep();
+  assert.equal(game.hp, 1025);
+});
+
+test('bonus health: a ModAttr that does nothing is reported, not recorded', async () => {
   const send = async (cmd) => (cmd.startsWith('getattr') ? 'MaxHealth: 1000' : cmd.startsWith('playerinfo') ? 'AGID: 123-456-789' : '');
-  const buffs = new HealthBuffs({ file, send });
+  const buffs = new HealthBuffs({ file: tmpBuffFile(), send });
   assert.match(await buffs.command(['20', 'Bob']), /couldn't apply it yet \(failed\)/);
-  assert.equal(buffs.buffs['123-456-789'].lastApplied, null);
+  assert.equal(buffs.buffs[BOB].lastApplied, null);
+});
+
+test('rewardsFor matches webhook events to reward rules', () => {
+  const rules = [
+    { event: 'PlayerQuestComplete', where: { Quest: '^Collect' }, points: 5 },
+    { event: 'PlayerJoinNest', idField: 'ChildAlderonId', nameField: 'ChildName', points: 25 },
+  ];
+  const quest = { Quest: 'Collect Mushrooms', PlayerName: 'Bob', PlayerAlderonId: BOB };
+  assert.deepEqual(rewardsFor(rules, 'PlayerQuestComplete', quest).map((r) => [r.id, r.name, r.points]), [[BOB, 'Bob', 5]]);
+  assert.equal(rewardsFor(rules, 'PlayerQuestComplete', { ...quest, Quest: 'Deliver Meat' }).length, 0);
+  const nest = { PlayerName: 'Mum', PlayerAlderonId: '111-222-333', ChildName: 'Bob', ChildAlderonId: BOB };
+  assert.deepEqual(rewardsFor(rules, 'playerjoinnest', nest).map((r) => [r.id, r.name, r.points]), [[BOB, 'Bob', 25]]);
+  assert.equal(rewardsFor(rules, 'PlayerJoinNest', { ChildAlderonId: 'not-an-id' }).length, 0);
+  assert.equal(rewardsFor(undefined, 'PlayerChat', {}).length, 0);
 });

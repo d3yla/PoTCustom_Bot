@@ -10,7 +10,7 @@ import { LogTail } from './logtail.js';
 import { WebhookServer } from './webhook.js';
 import { loadConfig } from './config.js';
 import { CommandRouter, parseChatLine, parseCommand, render, sanitize } from './commands.js';
-import { HealthBuffs, alderonIdsIn } from './buffs.js';
+import { HealthBuffs, alderonIdsIn, rewardsFor } from './buffs.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
@@ -104,24 +104,38 @@ if (sniff) {
     }
   }
 
-  // ---- permanent health buffs (see buffs.js) ---------------------------------------
+  // ---- permanent bonus health (see buffs.js) --------------------------------------
   const hb = cfg.healthBuff;
   const buffs = hb.enabled === false ? null : new HealthBuffs({
-    file: hb.file, send, log, attribute: hb.attribute, maxPercent: hb.maxPercent,
+    file: hb.file, send, log, attribute: hb.attribute, maxPoints: hb.maxPoints,
   });
+  const tell = (player, text) => cfg.replyCommand
+    ? send(render(cfg.replyCommand, { player: sanitize(player), text: sanitize(text, 200) })).catch(() => {})
+    : Promise.resolve();
   if (buffs) {
     const sweep = () => { if (rcon.connected) buffs.sweep().catch((e) => log(`buff: sweep failed: ${e.message}`)); };
     setInterval(sweep, hb.pollSec * 1000);
     sweep();
-    // A login or respawn resets the attribute, so check that player a few seconds later
-    // instead of waiting for the next sweep.
-    onEvent((type, body) => {
-      if (!/login|respawn/i.test(type)) return;
-      for (const id of alderonIdsIn(JSON.stringify(body))) {
-        if (buffs.buffs[id]) setTimeout(() => buffs.check(id).catch(() => {}), hb.eventDelaySec * 1000);
+    onEvent(async (type, body) => {
+      // Earned points, e.g. finishing a quest or joining a nest (healthBuff.rewards).
+      for (const r of rewardsFor(hb.rewards, type, body)) {
+        try {
+          const res = await buffs.award(r.id, r.points, { name: r.name, why: r.rule.name ?? type });
+          log(`buff: ${r.name ?? r.id} earned ${res.added}/${r.points} for ${r.rule.name ?? type} (total ${res.total}, ${res.status})`);
+          if (res.added && r.name && r.rule.message !== false) {
+            await tell(r.name, render(r.rule.message ?? hb.rewardMessage, { points: res.added, total: res.total }));
+          }
+        } catch (e) { log(`buff: reward failed for ${r.id}: ${e.message}`); }
+      }
+      // Spawning into the map resets the attribute, so check that player a few seconds
+      // later instead of waiting for the next sweep.
+      if (/login|respawn/i.test(type)) {
+        for (const id of alderonIdsIn(JSON.stringify(body))) {
+          if (buffs.buffs[id]) setTimeout(() => buffs.check(id).catch(() => {}), hb.eventDelaySec * 1000);
+        }
       }
     });
-    log(`Health buffs: ${Object.keys(buffs.buffs).length} stored, checking every ${hb.pollSec}s`);
+    log(`Bonus health: ${Object.keys(buffs.buffs).length} players stored, ${hb.rewards.length} reward rules, checking every ${hb.pollSec}s`);
   }
 
   onChat(async (chat, via) => {
@@ -133,7 +147,7 @@ if (sniff) {
           ? await buffs.command(parsed.args, { by: chat.alderonId ?? chat.player, clean: sanitize, usage: cfg.prefix + hb.command })
           : `${sanitize(chat.player)}, ${cfg.prefix}${hb.command} is admin-only.`;
         log(`  ${reply}`);
-        if (cfg.replyCommand) await send(render(cfg.replyCommand, { player: sanitize(chat.player), text: sanitize(reply, 200) }));
+        await tell(chat.player, reply);
       } catch (e) {
         log(`  buff command error: ${e.message}`);
       }

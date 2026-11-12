@@ -64,12 +64,35 @@ The bot can run on a different machine from the game server. Log tailing doesn't
    "webhook": { "host": "0.0.0.0", "port": 8090, "allowFrom": ["<game server IP>"] }
    ```
    `allowFrom` makes the bot refuse webhooks from any other address. Always set it when `host` isn't `127.0.0.1`, otherwise anyone could post fake chat with an admin's AlderonId.
-2. On the game server, add the bot machine's IP to `[SourceRCON] IPAllowList` and point the chat webhook at it in `GameUserSettings.ini`:
+2. On the game server, add the bot machine's IP to `[SourceRCON] IPAllowList` and point the webhooks at it in the server's `Game.ini` (not `GameUserSettings.ini`):
    ```ini
    [ServerWebhooks]
    bEnabled=true
    Format="General"
    PlayerChat="http://<bot machine IP>:8090/PlayerChat"
+   PlayerRespawn="http://<bot machine IP>:8090/PlayerRespawn"
+   PlayerQuestComplete="http://<bot machine IP>:8090/PlayerQuestComplete"
+   PlayerJoinNest="http://<bot machine IP>:8090/PlayerJoinNest"
    ```
+   Only `PlayerChat` is needed for chat commands; the others feed the bonus health rewards below.
 3. On the bot machine, open the port to the game server only: `sudo ufw allow from <game server IP> to any port 8090 proto tcp`.
 4. Install the service: copy `deploy/pot-bot.service` to `~/.config/systemd/user/`, then `systemctl --user enable --now pot-bot`. Logs: `journalctl --user -u pot-bot -f`.
+
+## Permanent bonus health
+Health added with `ModAttr` is lost when a player goes back to character select or relogs. The bot keeps each player's earned points in `bot/buffs.json` (by AlderonId) and adds them back whenever the game has reset them. It checks online players every `pollSec` seconds and a few seconds after a `PlayerRespawn` webhook, and remembers the value it left so points are never added twice.
+
+Admins, in game chat: `.hpbuff 25 <player>` (give 25 points), `.hpbuff off <player>` (remove all), `.hpbuff list`.
+
+Points can also be earned from webhook events. Add rules under `healthBuff.rewards` in `bot/config.json`:
+
+```json
+"healthBuff": {
+  "maxPoints": 1000,
+  "rewards": [
+    { "name": "quest", "event": "PlayerQuestComplete", "where": { "Quest": "^Collect" }, "points": 5 },
+    { "name": "nested", "event": "PlayerJoinNest", "idField": "ChildAlderonId", "nameField": "ChildName", "points": 25 }
+  ]
+}
+```
+
+`where` is a set of regexes matched against fields of the webhook payload. `idField` / `nameField` say which player in the payload gets the points (default `PlayerAlderonId` / `PlayerName`). Every webhook the bot receives is written to `bot/webhook-samples.log`, which is the place to look up real quest names and field names.
