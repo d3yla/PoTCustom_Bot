@@ -1,0 +1,15 @@
+{
+  "name": "pot-chat-bot",
+  "version": "0.1.0",
+  "description": "Path of Titans chat command bot driven by RCON",
+  "type": "module",
+  "main": "src/bot.js",
+  "scripts": {
+    "start": "node src/bot.js",
+    "rcon": "node src/cli.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
+

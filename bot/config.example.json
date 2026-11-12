@@ -1,0 +1,66 @@
+{
+  "rcon": {
+    "host": "127.0.0.1",
+    "port": 7779,
+    "password": "CHANGE_ME"
+  },
+  "logFile": "../server/PathOfTitans/Saved/Logs/PathOfTitans.log",
+  "chatSources": [
+    "webhook",
+    "log"
+  ],
+  "webhook": {
+    "host": "127.0.0.1",
+    "port": 8090
+  },
+  "chatPattern": "AlderonLogParse: ChannelId: \\d+ ChannelName: (?<channel>.*?) PlayerName: (?<player>.+?) Message: (?<message>.*?) AlderonId: (?<alderonId>[\\d-]+) bServerAdmin",
+  "prefix": ".",
+  "replyCommand": "systemmessage {player} {text}",
+  "admins": [],
+  "adminsByIdOnly": false,
+  "commands": {
+    "heal": {
+      "rcon": "heal {player}",
+      "reply": "{player} has been healed.",
+      "cooldown": 600
+    },
+    "rules": {
+      "rcon": [],
+      "reply": "Rules: no killing at waystones, no team-griefing, have fun!",
+      "globalCooldown": 30
+    },
+    "day": {
+      "rcon": "day",
+      "reply": "It is now day.",
+      "adminOnly": true
+    },
+    "night": {
+      "rcon": "night",
+      "reply": "It is now night.",
+      "adminOnly": true
+    },
+    "weather": {
+      "rcon": "weather {arg1}",
+      "reply": "Weather set to {arg1}.",
+      "adminOnly": true,
+      "minArgs": 1,
+      "usage": "<type>"
+    },
+    "save": {
+      "rcon": "save",
+      "reply": "World saved.",
+      "adminOnly": true
+    },
+    "healall": {
+      "rcon": "healall",
+      "reply": "Everyone has been healed!",
+      "adminOnly": true
+    },
+    "announce": {
+      "rcon": "announce {args}",
+      "adminOnly": true,
+      "minArgs": 1,
+      "usage": "<message>"
+    }
+  }
+}
