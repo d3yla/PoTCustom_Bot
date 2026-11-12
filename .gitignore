@@ -3,4 +3,3 @@ tools/
 server-settings.json
 node_modules/
 *.log
-bot/config.json
