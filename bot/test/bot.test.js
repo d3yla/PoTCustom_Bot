@@ -174,6 +174,10 @@ test('attrValueIn / alderonIdsIn read RCON replies', () => {
   assert.equal(attrValueIn('(getattr 123-456-789 MaxHealth): MaxHealth: 1500.5'), 1500.5);
   assert.equal(attrValueIn('(getattr Bob2 MaxHealth): 123-456-789 has MaxHealth 900'), 900);
   assert.equal(attrValueIn('(getattr): Incorrect Syntax, type /help.'), null);
+  // Real replies from a live server:
+  assert.equal(attrValueIn('(getattr 400-500-600 MaxHealth): Property maxhealth is 400.'), 400);
+  assert.equal(attrValueIn('(getattr 400-500-600 Growth): Property growth is 0.25.'), 0.25);
+  assert.deepEqual(alderonIdsIn('(playerinfoall): Total Players: 1. \nName: Sloppy2nds / AGID: 400-500-600 / Dinosaur: Dryosaurus / Role: Server Owner / Marks: 94816 / Growth: 1 / Location: (X=113591.670 Y=-361209.950 Z=-1690.230)'), ['400-500-600']);
   assert.deepEqual(alderonIdsIn('Name: Bob / AGID: 123-456-789\nName: Al / AGID: 111-222-333 / 123-456-789'), ['123-456-789', '111-222-333']);
 });
 
