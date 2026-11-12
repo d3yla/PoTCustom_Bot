@@ -9,7 +9,8 @@ import { Rcon } from './rcon.js';
 import { LogTail } from './logtail.js';
 import { WebhookServer } from './webhook.js';
 import { loadConfig } from './config.js';
-import { CommandRouter, parseChatLine, render, sanitize } from './commands.js';
+import { CommandRouter, parseChatLine, parseCommand, render, sanitize } from './commands.js';
+import { HealthBuffs, alderonIdsIn } from './buffs.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
@@ -19,6 +20,8 @@ const sources = new Set(cfg.chatSources ?? ['webhook', 'log']);
 // ---- chat sources ---------------------------------------------------------------
 const chatHandlers = [];
 const onChat = (fn) => chatHandlers.push(fn);
+const eventHandlers = []; // every webhook: (type, body)
+const onEvent = (fn) => eventHandlers.push(fn);
 const recent = new Map(); // de-dup when both sources report the same message
 function emitChat(chat, via) {
   const key = `${chat.player.toLowerCase()}|${chat.message}`;
@@ -52,7 +55,10 @@ if (sources.has('webhook')) {
     log('WARNING: webhook listens beyond localhost with no webhook.allowFrom; anyone who can reach it can fake chat.');
   }
   wh.on('rejected', (from) => log(`  [webhook] rejected request from ${from}`));
-  wh.on('event', (type, body) => { if (sniff || cfg.logWebhooks) log(`  [webhook ${type}] ${JSON.stringify(body)}`); });
+  wh.on('event', (type, body) => {
+    if (sniff || cfg.logWebhooks) log(`  [webhook ${type}] ${JSON.stringify(body)}`);
+    for (const fn of eventHandlers) fn(type, body);
+  });
   wh.on('bad', (type, raw) => log(`  [webhook ${type}] non-JSON body: ${raw.slice(0, 200)}`));
   wh.on('chat', (chat) => emitChat(chat, 'webhook'));
 }
@@ -98,7 +104,41 @@ if (sniff) {
     }
   }
 
+  // ---- permanent health buffs (see buffs.js) ---------------------------------------
+  const hb = cfg.healthBuff;
+  const buffs = hb.enabled === false ? null : new HealthBuffs({
+    file: hb.file, send, log, attribute: hb.attribute, maxPercent: hb.maxPercent,
+  });
+  if (buffs) {
+    const sweep = () => { if (rcon.connected) buffs.sweep().catch((e) => log(`buff: sweep failed: ${e.message}`)); };
+    setInterval(sweep, hb.pollSec * 1000);
+    sweep();
+    // A login or respawn resets the attribute, so check that player a few seconds later
+    // instead of waiting for the next sweep.
+    onEvent((type, body) => {
+      if (!/login|respawn/i.test(type)) return;
+      for (const id of alderonIdsIn(JSON.stringify(body))) {
+        if (buffs.buffs[id]) setTimeout(() => buffs.check(id).catch(() => {}), hb.eventDelaySec * 1000);
+      }
+    });
+    log(`Health buffs: ${Object.keys(buffs.buffs).length} stored, checking every ${hb.pollSec}s`);
+  }
+
   onChat(async (chat, via) => {
+    const parsed = parseCommand(chat.message, cfg.prefix);
+    if (buffs && parsed?.name === hb.command) {
+      log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
+      try {
+        const reply = router.isAdmin(chat.player, chat.alderonId)
+          ? await buffs.command(parsed.args, { by: chat.alderonId ?? chat.player, clean: sanitize, usage: cfg.prefix + hb.command })
+          : `${sanitize(chat.player)}, ${cfg.prefix}${hb.command} is admin-only.`;
+        log(`  ${reply}`);
+        if (cfg.replyCommand) await send(render(cfg.replyCommand, { player: sanitize(chat.player), text: sanitize(reply, 200) }));
+      } catch (e) {
+        log(`  buff command error: ${e.message}`);
+      }
+      return;
+    }
     const result = router.handle(chat.player, chat.message, { alderonId: chat.alderonId });
     if (!result) return;
     log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);

@@ -2,3 +2,5 @@ config.json
 webhook-samples.log
 node_modules/
 config.json.bak*
+buffs.json
+buffs.json.tmp

@@ -18,6 +18,12 @@
   "replyCommand": "systemmessage {player} {text}",
   "admins": [],
   "adminsByIdOnly": false,
+  "healthBuff": {
+    "command": "hpbuff",
+    "attribute": "MaxHealth",
+    "maxPercent": 100,
+    "pollSec": 30
+  },
   "commands": {
     "heal": {
       "rcon": "heal {player}",

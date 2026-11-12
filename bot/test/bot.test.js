@@ -167,3 +167,66 @@ test('webhook allowFrom rejects senders that are not listed', async () => {
   assert.equal((await got).player, 'Bob');
   allowed.stop();
 });
+
+import { HealthBuffs, attrValueIn, alderonIdsIn } from '../src/buffs.js';
+
+test('attrValueIn / alderonIdsIn read RCON replies', () => {
+  assert.equal(attrValueIn('(getattr 123-456-789 MaxHealth): MaxHealth: 1500.5'), 1500.5);
+  assert.equal(attrValueIn('(getattr Bob2 MaxHealth): 123-456-789 has MaxHealth 900'), 900);
+  assert.equal(attrValueIn('(getattr): Incorrect Syntax, type /help.'), null);
+  assert.deepEqual(alderonIdsIn('Name: Bob / AGID: 123-456-789\nName: Al / AGID: 111-222-333 / 123-456-789'), ['123-456-789', '111-222-333']);
+});
+
+test('health buff: applies once, survives resets, never stacks, comes off cleanly', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'buff-')), 'buffs.json');
+  const game = { hp: 1000, sets: 0 };
+  const send = async (cmd) => {
+    const [name, id, , value] = cmd.split(' ');
+    if (name === 'playerinfo') return cmd.includes('Bob') ? 'Name: Bob / AGID: 123-456-789' : 'Player not found';
+    if (name === 'playerinfoall') return 'Total Players: 1.\nName: Bob / AGID: 123-456-789';
+    if (name === 'getattr') return `(${cmd}): MaxHealth: ${game.hp}`;
+    if (name === 'setattr') { assert.equal(id, '123-456-789'); game.hp = Number(value); game.sets++; return ''; }
+    return '';
+  };
+  const mk = () => new HealthBuffs({ file, send });
+  let buffs = mk();
+
+  assert.match(await buffs.command(['20', 'Bob'], { by: 'admin' }), /permanent \+20%/);
+  assert.equal(game.hp, 1200);
+  await buffs.sweep(); await buffs.sweep();
+  assert.equal(game.hp, 1200, 'intact buff is left alone');
+  assert.equal(game.sets, 1);
+
+  buffs = mk(); // bot restart must not re-apply on top of itself
+  await buffs.sweep();
+  assert.equal(game.hp, 1200);
+
+  game.hp = 1100; // level-up: game recalculated the base
+  await buffs.sweep();
+  assert.equal(game.hp, 1320);
+
+  game.hp = 1100; // relog: reset again
+  assert.equal(await buffs.check('123-456-789'), 'applied');
+  assert.equal(game.hp, 1320);
+
+  await buffs.command(['50', 'Bob'], { by: 'admin' }); // resize measures from the base, not the buffed value
+  assert.equal(game.hp, 1650);
+
+  assert.match(await buffs.command(['500', 'Bob']), /between 1 and 100/);
+  assert.match(await buffs.command(['20', 'Nobody']), /Can't find/);
+  assert.match(await buffs.command(['list']), /Bob \+50%/);
+
+  assert.match(await buffs.command(['off', 'Bob']), /removed/);
+  assert.equal(game.hp, 1100);
+  await buffs.sweep();
+  assert.equal(game.hp, 1100);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {});
+});
+
+test('health buff: a SetAttr that does nothing is reported, not recorded', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'buff-')), 'buffs.json');
+  const send = async (cmd) => (cmd.startsWith('getattr') ? 'MaxHealth: 1000' : cmd.startsWith('playerinfo') ? 'AGID: 123-456-789' : '');
+  const buffs = new HealthBuffs({ file, send });
+  assert.match(await buffs.command(['20', 'Bob']), /couldn't apply it yet \(failed\)/);
+  assert.equal(buffs.buffs['123-456-789'].lastApplied, null);
+});
