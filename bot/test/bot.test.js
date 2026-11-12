@@ -147,3 +147,23 @@ test('admins by AlderonId; adminsByIdOnly ignores names', () => {
   const strict = new CommandRouter({ ...cfg, admins: ['111-222-333', 'bossrex'], adminsByIdOnly: true });
   assert.match(strict.handle('BossRex', '!night').reply, /admin-only/);
 });
+
+test('webhook allowFrom rejects senders that are not listed', async () => {
+  const blocked = await new WebhookServer({ port: 0, allowFrom: ['203.0.113.9'] }).start();
+  let chats = 0;
+  blocked.on('chat', () => chats++);
+  const rejected = new Promise((r) => blocked.once('rejected', r));
+  const body = JSON.stringify({ PlayerName: 'Bob', Message: '.heal' });
+  const res = await fetch(`http://127.0.0.1:${blocked.server.address().port}/PlayerChat`, { method: 'POST', body }).catch((e) => e);
+  assert.ok(res instanceof Error || res.status === 403);
+  assert.equal(await rejected, '127.0.0.1');
+  assert.equal(chats, 0);
+  blocked.stop();
+
+  const allowed = await new WebhookServer({ port: 0, allowFrom: ['127.0.0.1'] }).start();
+  const got = new Promise((r) => allowed.once('chat', r));
+  const ok = await fetch(`http://127.0.0.1:${allowed.server.address().port}/PlayerChat`, { method: 'POST', body });
+  assert.equal(ok.status, 200);
+  assert.equal((await got).player, 'Bob');
+  allowed.stop();
+});

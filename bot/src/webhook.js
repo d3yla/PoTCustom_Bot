@@ -25,13 +25,20 @@ export function chatFromPayload(body) {
 }
 
 export class WebhookServer extends EventEmitter {
-  constructor({ host = '127.0.0.1', port = 8090, sampleLog } = {}) {
+  // allowFrom: optional list of sender IPs. When set, requests from any other address get a 403.
+  // Use it whenever host is not loopback, so strangers can't post fake chat (and fake admin ids).
+  constructor({ host = '127.0.0.1', port = 8090, sampleLog, allowFrom } = {}) {
     super();
     Object.assign(this, { host, port, sampleLog });
+    this.allowFrom = allowFrom?.length ? new Set(allowFrom.map(String)) : null;
   }
 
   start() {
     this.server = http.createServer((req, res) => {
+      const from = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+      if (this.allowFrom && !this.allowFrom.has(from)) {
+        res.writeHead(403).end(); req.destroy(); this.emit('rejected', from); return;
+      }
       if (req.method !== 'POST') { res.writeHead(405).end(); return; }
       let raw = '';
       req.setEncoding('utf8');

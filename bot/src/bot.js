@@ -47,7 +47,11 @@ if (sources.has('log')) {
 if (sources.has('webhook')) {
   const wh = new WebhookServer(cfg.webhook);
   await wh.start();
-  log(`Webhook receiver on http://${wh.host}:${wh.port}/`);
+  log(`Webhook receiver on http://${wh.host}:${wh.port}/${wh.allowFrom ? ` (only from ${[...wh.allowFrom].join(', ')})` : ''}`);
+  if (!wh.allowFrom && !['127.0.0.1', '::1', 'localhost'].includes(wh.host)) {
+    log('WARNING: webhook listens beyond localhost with no webhook.allowFrom; anyone who can reach it can fake chat.');
+  }
+  wh.on('rejected', (from) => log(`  [webhook] rejected request from ${from}`));
   wh.on('event', (type, body) => { if (sniff || cfg.logWebhooks) log(`  [webhook ${type}] ${JSON.stringify(body)}`); });
   wh.on('bad', (type, raw) => log(`  [webhook ${type}] non-JSON body: ${raw.slice(0, 200)}`));
   wh.on('chat', (chat) => emitChat(chat, 'webhook'));

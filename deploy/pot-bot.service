@@ -1,0 +1,12 @@
+[Unit]
+Description=Path of Titans chat command bot
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/PoTMod/bot
+ExecStart=/usr/bin/env node src/bot.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -55,3 +55,21 @@ Placeholders are `{player}`, `{args}` (all arguments) and `{arg1}`…`{argN}`. C
 Player text is stripped down to letters, numbers, spaces and `_ . - #` before it goes into an RCON command, so players can't sneak extra admin commands into their messages.
 
 Tests: `cd bot; npm test`
+
+## Running against a remote game server (Linux VPS)
+The bot can run on a different machine from the game server. Log tailing doesn't work remotely, so chat comes in by webhook only.
+
+1. In `bot/config.json` set `rcon.host` / `rcon.port` / `rcon.password` to the game server's RCON, `chatSources` to `["webhook"]`, and:
+   ```json
+   "webhook": { "host": "0.0.0.0", "port": 8090, "allowFrom": ["<game server IP>"] }
+   ```
+   `allowFrom` makes the bot refuse webhooks from any other address. Always set it when `host` isn't `127.0.0.1`, otherwise anyone could post fake chat with an admin's AlderonId.
+2. On the game server, add the bot machine's IP to `[SourceRCON] IPAllowList` and point the chat webhook at it in `GameUserSettings.ini`:
+   ```ini
+   [ServerWebhooks]
+   bEnabled=true
+   Format="General"
+   PlayerChat="http://<bot machine IP>:8090/PlayerChat"
+   ```
+3. On the bot machine, open the port to the game server only: `sudo ufw allow from <game server IP> to any port 8090 proto tcp`.
+4. Install the service: copy `deploy/pot-bot.service` to `~/.config/systemd/user/`, then `systemctl --user enable --now pot-bot`. Logs: `journalctl --user -u pot-bot -f`.
