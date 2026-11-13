@@ -20,7 +20,7 @@
   "adminsByIdOnly": false,
   "bonuses": {
     "pollSec": 30,
-    "adoption": true,
+    "adoption": false,
     "reapply": "spawn",
     "labels": {
       "MaxHealth": "Max Health",

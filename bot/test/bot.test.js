@@ -412,3 +412,16 @@ test('nest owner gets marks when a player hatches from their nest, not for adopt
   assert.equal(told.length, 2, 'no thank-you message when the marks did not go through');
   assert.equal(b.state.nestRewards['999-999-999|444-555-666'], undefined);
 });
+
+test('adoption: false means adopted players are not nested and get no inherits', async () => {
+  const g = fakeGame();
+  const b = new Bonuses({ file: tmpBuffFile(), send: g.send, cfg: { stages: STAGES, adoption: false } });
+  const join = (InviteType) => b.onEvent('PlayerJoinNest', { PlayerName: 'Bob', PlayerAlderonId: g.BOB, CharacterID: 'CHAR1', CharacterName: 'Rexy', ParentName: 'Mum', ParentAlderonId: '111-222-333', ChildAlderonId: g.BOB, InviteType });
+  await join('Adoption');
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(g.mods, 0);
+  assert.match(b.mine(g.BOB), /no inherited bonuses\./);
+  await join('Baby');
+  await b.sweep();
+  assert.equal(g.get('MaxHealth'), 150);
+});
