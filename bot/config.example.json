@@ -135,6 +135,12 @@
         50,
         20
       ]
+    },
+    "survival": {
+      "role": "Survivalist",
+      "firstHours": 10,
+      "everyHours": 5,
+      "marks": 1000
     }
   },
   "commands": {

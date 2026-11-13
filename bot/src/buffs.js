@@ -27,6 +27,8 @@ export const AGID = /\b\d{3}-\d{3}-\d{3}\b/g;
 const isId = (s) => /^\d{3}-\d{3}-\d{3}$/.test(String(s));
 const round = (n) => Math.round(n * 1e6) / 1e6;
 
+const fmtHours = (ms) => `${Math.floor(ms / 3600e3)}h ${Math.floor((ms % 3600e3) / 60e3)}m`;
+
 /** All AlderonIds mentioned in an RCON reply. */
 export function alderonIdsIn(text) {
   return [...new Set(String(text ?? '').match(AGID) ?? [])];
@@ -46,8 +48,8 @@ export function attrValueIn(reply) {
 export function playersIn(reply) {
   const out = [];
   for (const line of String(reply ?? '').split(/\r?\n/)) {
-    const m = /Name: (.*?) \/ AGID: (\d{3}-\d{3}-\d{3}) \/ Dinosaur: (.*?) \/.*?Growth: (-?[\d.]+)/.exec(line);
-    if (m && m[3].trim() !== '-') out.push({ name: m[1], id: m[2], dino: m[3], growth: Number(m[4]) });
+    const m = /Name: (.*?) \/ AGID: (\d{3}-\d{3}-\d{3}) \/ Dinosaur: (.*?) \/ Role: (.*?) \/.*?Growth: (-?[\d.]+)/.exec(line);
+    if (m && m[3].trim() !== '-') out.push({ name: m[1], id: m[2], dino: m[3], role: m[4].trim(), growth: Number(m[5]) });
   }
   return out;
 }
@@ -88,9 +90,10 @@ export class Bonuses {
    * cfg: { stages, labels, caps, reapply: 'spawn' | 'change', adoption, unique, maxInherits }
    * tell(playerName, text): send the player a message (optional).
    */
-  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random }) {
-    Object.assign(this, { file, send, log, tell, random });
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, ...cfg };
+  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random, now = Date.now }) {
+    Object.assign(this, { file, send, log, tell, random, now });
+    this.lastTick = null;
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -158,6 +161,13 @@ export class Bonuses {
 
       if (t === 'playerjoinnest') return this.#joinedNest(body);
       if ((t === 'playerleave' || t === 'playerlogout') && isId(id)) {
+        // Death ends the creature's survival streak.
+        const dead = cid && this.state.characters[cid];
+        if (dead && field(body, 'FromDeath') === true) {
+          if (dead.aliveMs) this.log(`survival: ${dead.name} (${dead.player}) died after ${fmtHours(dead.aliveMs)}`);
+          dead.aliveMs = 0;
+          dead.survivedCount = 0;
+        }
         delete this.state.active[id];
         return this.save();
       }
@@ -370,13 +380,59 @@ export class Bonuses {
     this.log(msg);
   }
 
-  /** Check everyone who is spawned in: growth stages and missing bonuses. */
+  /** Check everyone who is spawned in: growth stages, missing bonuses, survival time. */
   async sweep() {
+    // Time since the last check counts as survived. A long gap (bot or RCON down) only
+    // counts for a minute, so nobody is paid for time we could not see.
+    const t = this.now();
+    const dt = this.lastTick == null ? 0 : Math.max(0, Math.min(t - this.lastTick, 60000));
+    this.lastTick = t;
     if (!Object.keys(this.state.active).length) return;
     const online = playersIn(await this.send('playerinfoall'));
     for (const p of online) {
-      if (this.state.active[p.id]) await this.refresh(p.id, p.growth).catch((e) => this.log(`bonus: check failed for ${p.name}: ${e.message}`));
+      if (!this.state.active[p.id]) continue;
+      await this.refresh(p.id, p.growth).catch((e) => this.log(`bonus: check failed for ${p.name}: ${e.message}`));
+      await this.#serial(() => this.#survive(p, dt)).catch((e) => this.log(`survival: failed for ${p.name}: ${e.message}`));
     }
+    if (this.cfg.survival && online.length) this.save();
+  }
+
+  // ---- survival rewards (config: survival) -----------------------------------------
+  // A creature's clock runs while it is spawned in and resets when it dies. Marks are paid
+  // at firstHours, then every everyHours after that (up to maxHours if set). The role is
+  // given at the first milestone, unless the player already holds a different role.
+  async #survive(p, dt) {
+    const sv = this.cfg.survival;
+    const c = this.current(p.id)?.c;
+    if (!sv || !c) return;
+    c.aliveMs = (c.aliveMs ?? 0) + dt;
+    for (;;) {
+      const hours = sv.firstHours + (c.survivedCount ?? 0) * sv.everyHours;
+      if (c.aliveMs < hours * 3600e3 || (sv.maxHours != null && hours > sv.maxHours)) return;
+      const reply = String(await this.send(`addmarks ${p.id} ${sv.marks}`));
+      if (/no player|incorrect|not exist/i.test(reply)) return this.log(`survival: could not pay ${p.name}: ${reply.trim()}`);
+      c.survivedCount = (c.survivedCount ?? 0) + 1;
+      this.save();
+      let role = '';
+      if (sv.role && p.role !== sv.role && (p.role === 'None' || p.role === '')) {
+        const r = String(await this.send(`promote ${p.id} ${sv.role}`));
+        if (/no player|incorrect|not exist|invalid/i.test(r)) this.log(`survival: could not promote ${p.name} to ${sv.role}: ${r.trim()}`);
+        else { role = ` You are now a ${sv.role}!`; p.role = sv.role; }
+      }
+      this.log(`survival: ${c.name} (${p.name}) reached ${hours}h, paid ${sv.marks} marks${role ? `, promoted to ${sv.role}` : ''}`);
+      await this.tell(p.name, `${c.name} has survived ${hours} hours! You earned ${sv.marks} Marks.${role}`).catch(() => {});
+    }
+  }
+
+  /** `.survival`: how long the caller's creature has lasted and when the next reward is. */
+  survival(id) {
+    const sv = this.cfg.survival;
+    const c = id && this.current(id)?.c;
+    if (!sv) return 'Survival rewards are switched off.';
+    if (!c) return 'Spawn in first, then try again.';
+    const next = sv.firstHours + (c.survivedCount ?? 0) * sv.everyHours;
+    const more = sv.maxHours != null && next > sv.maxHours ? 'No more rewards for this life.' : `Next reward at ${next}h - ${sv.marks} Marks.`;
+    return `${c.name} has survived ${fmtHours(c.aliveMs ?? 0)}. ${more}`;
   }
 
   // ---- chat commands --------------------------------------------------------------

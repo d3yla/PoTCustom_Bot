@@ -120,3 +120,6 @@ The game has no setting for skin prices, so the bot corrects the price after the
 ```
 
 A plain number is the price of buying the skin; upgrades keep the game's price unless you list them by upgrade level. `labels` gives the name shown to players. Every purchase is written to the bot log with the skin's internal name, which is how to find the names to put in the list. A price above the game's can't stop a purchase: if the player can't afford the extra, the bot takes what they have.
+
+## Survival rewards
+`"survival": { "role": "Survivalist", "firstHours": 10, "everyHours": 5, "marks": 1000 }` under `bonuses` pays a creature's owner for staying alive. Each creature has a clock that runs only while it is spawned in and goes back to zero when it dies (`PlayerLeave` with `FromDeath`). Marks are paid at `firstHours` and then every `everyHours` (optionally up to `maxHours`). The role is given at the first milestone, only to players whose role is `None`, so staff and other earned roles are never overwritten. Players check their clock with `.survival`.

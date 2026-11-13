@@ -136,10 +136,12 @@ if (sniff) {
   onChat(async (chat, via) => {
     const parsed = parseCommand(chat.message, cfg.prefix);
     const mine = bonuses && parsed?.name === bc.playerCommand;
-    if (mine || (bonuses && parsed?.name === bc.adminCommand)) {
+    const surv = bonuses && parsed?.name === bc.survivalCommand;
+    if (mine || surv || (bonuses && parsed?.name === bc.adminCommand)) {
       log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
       try {
         const reply = mine ? bonuses.mine(chat.alderonId)
+          : surv ? bonuses.survival(chat.alderonId)
           : router.isAdmin(chat.player, chat.alderonId)
             ? await bonuses.admin(parsed.args, { by: chat.alderonId ?? chat.player, clean: sanitize, usage: cfg.prefix + bc.adminCommand })
             : `${sanitize(chat.player)}, ${cfg.prefix}${bc.adminCommand} is admin-only.`;

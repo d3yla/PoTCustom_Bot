@@ -176,7 +176,7 @@ test('RCON reply parsing (real server formats)', () => {
   assert.equal(attrValueIn("(getattr Bob2 MaxHealth): No player with the username 'Bob2'."), null);
   assert.equal(attrValueIn('(getattr): Incorrect Syntax, type /help.'), null);
   const all = '(playerinfoall): Total Players: 2. \nName: Sloppy2nds / AGID: 400-500-600 / Dinosaur: Dryosaurus / Role: Server Owner / Marks: 94816 / Growth: 0.5 / Location: (X=1.0 Y=-2.0 Z=3.0)\nName: DayDay / AGID: 100-200-300 / Dinosaur: - / Role: Server Owner / Marks: 0 / Growth: 0 / Location: (-)';
-  assert.deepEqual(playersIn(all), [{ name: 'Sloppy2nds', id: '400-500-600', dino: 'Dryosaurus', growth: 0.5 }]);
+  assert.deepEqual(playersIn(all), [{ name: 'Sloppy2nds', id: '400-500-600', dino: 'Dryosaurus', role: 'Server Owner', growth: 0.5 }]);
   assert.deepEqual(alderonIdsIn(all), ['400-500-600', '100-200-300']);
 });
 
@@ -556,4 +556,67 @@ test('skin prices: refund, surcharge, upgrades, unlisted, and never more than th
   await applySkinPrice(skinAdjustment({ prices: { SkinData_Theri_Secretary: 7000 } }, buy()), io);
   assert.deepEqual(sent, ['removemarks 100-200-300 5000', 'addmarks 100-200-300 3000']);
   assert.deepEqual(told, ['Secretary costs 12000 Marks here. 5000 extra Marks charged.', 'Secretary costs 0 Marks here. 3000 Marks refunded.']);
+});
+
+test('survival: marks at 10h then every 5h, role once, clock resets on death, gaps are not paid', async () => {
+  const g = fakeGame();
+  let role = 'None';
+  const sent = []; const told = [];
+  const send = async (cmd) => {
+    sent.push(cmd);
+    if (cmd.startsWith('promote')) { role = cmd.split(' ').slice(2).join(' '); return 'Promoted.'; }
+    if (cmd.startsWith('addmarks')) return 'Marks added.';
+    return (await g.send(cmd)).replace('Role: None', `Role: ${role}`);
+  };
+  let t = 0;
+  const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, tell: async (p, x) => told.push(x), cfg: { survival: { role: 'Survivalist', firstHours: 10, everyHours: 5, marks: 1000 } } });
+  const paid = () => sent.filter((c) => c.startsWith('addmarks')).length;
+  const play = async (hours) => { for (let i = 0; i < hours * 120; i++) { t += 30000; await b.sweep(); } };
+
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.sweep();
+  await play(9.9);
+  assert.equal(paid(), 0);
+  assert.match(b.survival(g.BOB), /Rexy has survived 9h 5\dm\. Next reward at 10h - 1000 Marks\./);
+  await play(0.2);
+  assert.equal(paid(), 1);
+  assert.deepEqual(sent.filter((c) => c.startsWith('promote')), ['promote 123-456-789 Survivalist']);
+  assert.equal(told.at(-1), 'Rexy has survived 10 hours! You earned 1000 Marks. You are now a Survivalist!');
+
+  await play(10); // 15h and 20h
+  assert.equal(paid(), 3);
+  assert.equal(sent.filter((c) => c.startsWith('promote')).length, 1, 'role is only given once');
+  assert.equal(told.at(-1), 'Rexy has survived 20 hours! You earned 1000 Marks.');
+
+  // Offline for a day: the clock does not run while logged out.
+  await b.onEvent(...g.event('PlayerLeave', { FromDeath: false }));
+  t += 24 * 3600e3;
+  await b.sweep();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.sweep();
+  assert.match(b.survival(g.BOB), /survived 20h/);
+  assert.equal(paid(), 3);
+
+  // Death resets the streak; it can be earned again.
+  await b.onEvent(...g.event('PlayerLeave', { FromDeath: true }));
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.sweep();
+  assert.match(b.survival(g.BOB), /survived 0h 0m\. Next reward at 10h/);
+  await play(10.1);
+  assert.equal(paid(), 4);
+});
+
+test('survival: staff and other roles are never overwritten', async () => {
+  const g = fakeGame();
+  const sent = [];
+  const send = async (cmd) => { sent.push(cmd); return cmd.startsWith('addmarks') ? 'ok' : (await g.send(cmd)).replace('Role: None', 'Role: Moderator'); };
+  let t = 0;
+  const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, cfg: { survival: { role: 'Survivalist', firstHours: 1, everyHours: 1, marks: 5, maxHours: 2 } } });
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.sweep();
+  for (let i = 0; i < 600; i++) { t += 30000; await b.sweep(); }
+  assert.equal(sent.filter((c) => c.startsWith('promote')).length, 0);
+  assert.equal(sent.filter((c) => c.startsWith('addmarks')).length, 2, 'maxHours stops the payouts');
+  assert.match(b.survival(g.BOB), /No more rewards for this life/);
 });
