@@ -95,6 +95,19 @@
             "amount": 100
           }
         ]
+      },
+      {
+        "name": "Lucky Roll",
+        "growth": 1,
+        "chance": 0.25,
+        "text": "got a lucky extra inherit",
+        "pick": 1,
+        "pool": [
+          {
+            "attribute": "MaxHealth",
+            "amount": 100
+          }
+        ]
       }
     ],
     "unique": true,

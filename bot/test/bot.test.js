@@ -337,3 +337,20 @@ test('unique + maxInherits: no stat twice, and never more than the limit', async
     assert.ok(Object.values(c.bonuses).every((n) => n === 1));
   }
 });
+
+test('a stage with a chance only pays out when the roll is lucky', async () => {
+  const stages = [{ name: 'Lucky', growth: 0, chance: 0.25, text: 'got a lucky extra inherit', pool: [{ attribute: 'MaxHealth', amount: 7 }] }];
+  for (const [roll, expected] of [[0.1, 107], [0.9, 100]]) {
+    const g = fakeGame();
+    const told = [];
+    const b = new Bonuses({ file: tmpBuffFile(), send: g.send, tell: async (p, t) => told.push(t), random: () => roll, cfg: { stages } });
+    await b.onEvent(...g.event('PlayerRespawn'));
+    await b.admin(['nest', 'Bob']);
+    assert.equal(g.get('MaxHealth'), expected);
+    assert.deepEqual(b.current(g.BOB).c.stages, ['Lucky'], 'the chance is rolled once, never again');
+    assert.equal(told.length, expected === 107 ? 1 : 0);
+    if (told.length) assert.match(told[0], /Rexy got a lucky extra inherit - MaxHealth 7/);
+    await b.sweep();
+    assert.equal(g.get('MaxHealth'), expected);
+  }
+});

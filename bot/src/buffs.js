@@ -218,7 +218,9 @@ export class Bonuses {
         const had = (c.inherited ??= []);
         const pool = (stage.pool ?? []).filter((o) => !this.cfg.unique || !had.includes(o.attribute));
         const room = this.cfg.maxInherits == null ? Infinity : Math.max(0, this.cfg.maxInherits - had.length);
-        const want = Math.min(stage.pick === 'all' ? pool.length : (stage.pick ?? 1), room);
+        // chance: a stage that only pays out some of the time (0.25 = one creature in four).
+        const lucky = stage.chance == null || this.random() < stage.chance;
+        const want = lucky ? Math.min(stage.pick === 'all' ? pool.length : (stage.pick ?? 1), room) : 0;
         const picks = rollStage({ pool, pick: want }, this.random).map((p) => ({ ...p, amount: this.#grant(c, p.attribute, p.amount) })).filter((p) => p.amount);
         had.push(...picks.map((p) => p.attribute));
         c.stages.push(stage.name);
@@ -226,7 +228,7 @@ export class Bonuses {
         this.save();
         const got = this.describe(Object.fromEntries(picks.map((p) => [p.attribute, p.amount])));
         this.log(`bonus: ${c.name} (${c.player}) reached ${stage.name}: ${got || 'nothing'}`);
-        if (got && c.player) await this.tell(c.player, `${c.name} reached ${stage.name} and inherited - ${got}`).catch(() => {});
+        if (got && c.player) await this.tell(c.player, `${c.name} ${stage.text ?? `reached ${stage.name} and inherited`} - ${got}`).catch(() => {});
       }
     }
     await this.#apply(id, c);
