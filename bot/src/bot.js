@@ -10,7 +10,7 @@ import { LogTail } from './logtail.js';
 import { WebhookServer } from './webhook.js';
 import { loadConfig } from './config.js';
 import { CommandRouter, parseChatLine, parseCommand, render, sanitize } from './commands.js';
-import { HealthBuffs, alderonIdsIn, rewardsFor } from './buffs.js';
+import { Bonuses } from './buffs.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
@@ -104,52 +104,37 @@ if (sniff) {
     }
   }
 
-  // ---- permanent bonus health (see buffs.js) --------------------------------------
-  const hb = cfg.healthBuff;
-  const buffs = hb.enabled === false ? null : new HealthBuffs({
-    file: hb.file, send, log, attribute: hb.attribute, maxPoints: hb.maxPoints,
-  });
+  // ---- permanent per-creature stat bonuses and nest inherits (see buffs.js) ---------
+  const bc = cfg.bonuses;
   const tell = (player, text) => cfg.replyCommand
-    ? send(render(cfg.replyCommand, { player: sanitize(player), text: sanitize(text, 200) })).catch(() => {})
+    ? send(render(cfg.replyCommand, { player: sanitize(player), text: sanitize(text, 200) }))
     : Promise.resolve();
-  if (buffs) {
-    const sweep = () => { if (rcon.connected) buffs.sweep().catch((e) => log(`buff: sweep failed: ${e.message}`)); };
-    setInterval(sweep, hb.pollSec * 1000);
-    sweep();
-    onEvent(async (type, body) => {
-      // Earned points, e.g. finishing a quest or joining a nest (healthBuff.rewards).
-      for (const r of rewardsFor(hb.rewards, type, body)) {
-        try {
-          const res = await buffs.award(r.id, r.points, { name: r.name, why: r.rule.name ?? type });
-          log(`buff: ${r.name ?? r.id} earned ${res.added}/${r.points} for ${r.rule.name ?? type} (total ${res.total}, ${res.status})`);
-          if (res.added && r.name && r.rule.message !== false) {
-            await tell(r.name, render(r.rule.message ?? hb.rewardMessage, { points: res.added, total: res.total }));
-          }
-        } catch (e) { log(`buff: reward failed for ${r.id}: ${e.message}`); }
-      }
-      // Spawning into the map resets the attribute, so check that player a few seconds
-      // later instead of waiting for the next sweep.
-      if (/login|respawn/i.test(type)) {
-        for (const id of alderonIdsIn(JSON.stringify(body))) {
-          if (buffs.buffs[id]) setTimeout(() => buffs.check(id).catch(() => {}), hb.eventDelaySec * 1000);
-        }
-      }
+  const bonuses = bc.enabled === false ? null : new Bonuses({ file: bc.file, send, log, tell, cfg: bc });
+  if (bonuses) {
+    const sweep = () => { if (rcon.connected) bonuses.sweep().catch((e) => log(`bonus: sweep failed: ${e.message}`)); };
+    setInterval(sweep, bc.pollSec * 1000);
+    // Spawn events are handled a few seconds late so the dinosaur exists when we read it.
+    onEvent((type, body) => {
+      const run = () => bonuses.onEvent(type, body).catch((e) => log(`bonus: ${type} failed: ${e.message}`));
+      if (/respawn/i.test(type)) setTimeout(run, bc.spawnDelaySec * 1000); else run();
     });
-    log(`Bonus health: ${Object.keys(buffs.buffs).length} players stored, ${hb.rewards.length} reward rules, checking every ${hb.pollSec}s`);
+    log(`Bonuses: ${Object.keys(bonuses.state.characters).length} creatures stored, ${bc.stages.length} growth stages, checking every ${bc.pollSec}s`);
   }
 
   onChat(async (chat, via) => {
     const parsed = parseCommand(chat.message, cfg.prefix);
-    if (buffs && parsed?.name === hb.command) {
+    const mine = bonuses && parsed?.name === bc.playerCommand;
+    if (mine || (bonuses && parsed?.name === bc.adminCommand)) {
       log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
       try {
-        const reply = router.isAdmin(chat.player, chat.alderonId)
-          ? await buffs.command(parsed.args, { by: chat.alderonId ?? chat.player, clean: sanitize, usage: cfg.prefix + hb.command })
-          : `${sanitize(chat.player)}, ${cfg.prefix}${hb.command} is admin-only.`;
+        const reply = mine ? bonuses.mine(chat.alderonId)
+          : router.isAdmin(chat.player, chat.alderonId)
+            ? await bonuses.admin(parsed.args, { by: chat.alderonId ?? chat.player, clean: sanitize, usage: cfg.prefix + bc.adminCommand })
+            : `${sanitize(chat.player)}, ${cfg.prefix}${bc.adminCommand} is admin-only.`;
         log(`  ${reply}`);
         await tell(chat.player, reply);
       } catch (e) {
-        log(`  buff command error: ${e.message}`);
+        log(`  bonus command error: ${e.message}`);
       }
       return;
     }

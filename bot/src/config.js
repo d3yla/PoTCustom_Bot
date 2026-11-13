@@ -19,7 +19,10 @@ export function loadConfig(file = process.env.POT_BOT_CONFIG || path.join(root, 
   if (process.env.POT_LOG_WEBHOOKS) cfg.logWebhooks = true;
   cfg.admins = (cfg.admins ?? []).map((a) => String(a).toLowerCase());
   cfg.commands ??= {};
-  cfg.healthBuff = { command: 'hpbuff', attribute: 'MaxHealth', maxPoints: 1000, pollSec: 30, eventDelaySec: 5, file: 'buffs.json', rewards: [], rewardMessage: 'You earned {points} permanent bonus health. Total {total}.', ...cfg.healthBuff };
-  cfg.healthBuff.file = path.resolve(root, cfg.healthBuff.file);
+  cfg.bonuses = {
+    adminCommand: 'bonus', playerCommand: 'inherit', pollSec: 30, spawnDelaySec: 5, file: 'buffs.json',
+    stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, ...cfg.bonuses,
+  };
+  cfg.bonuses.file = path.resolve(root, cfg.bonuses.file);
   return cfg;
 }

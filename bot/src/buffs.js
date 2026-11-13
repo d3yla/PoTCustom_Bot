@@ -1,31 +1,52 @@
-// Permanent bonus health points.
+// Permanent stat bonuses, kept per creature (CharacterID).
 //
-// Points added with ModAttr are forgotten whenever the game rebuilds a dinosaur's stats
-// (going back to character select, relogging). This keeps each player's earned points in
-// a file, keyed by AlderonId, and adds them back whenever the live value is no longer the
-// one we left there.
+// A stat changed with ModAttr is forgotten whenever the game rebuilds a dinosaur (spawning
+// in from character select or after a relog). This keeps every creature's bonuses in a file
+// and puts them back on after each spawn.
 //
-// How it avoids stacking: after every change we remember the value the game reports
-// (`lastApplied`). On each check we read the attribute. If it still equals `lastApplied`
-// the bonus is in place. Any other value means the game reset it, so the bonus is added
-// to that value once.
+// Bonuses come from two places:
+//   - "inherits": a creature that joined a nest rolls a random bonus from a pool each time
+//     it reaches a growth stage (config: bonuses.stages), once per stage;
+//   - an admin, with the .bonus chat command.
+//
+// How it avoids adding a bonus twice: for each stat on the live dinosaur we remember
+// { amount we added, value before, value after }. On each check we read the stat:
+//   - equals "value after"  -> the bonus is on; nothing to do (or add only newly earned points)
+//   - equals "value before" -> the game reset it; add the bonus again
+//   - anything else         -> just after a spawn the dinosaur is fresh, so add it; otherwise
+//                              the cause is unknown (growth? another admin?) and the stat is
+//                              left alone unless bonuses.reapply is "change".
+// Only use stats that hold still (MaxHealth, MaxStamina, rates, multipliers), never ones that
+// move during play (Health, Stamina).
 import fs from 'node:fs';
 
 export const AGID = /\b\d{3}-\d{3}-\d{3}\b/g;
 const isId = (s) => /^\d{3}-\d{3}-\d{3}$/.test(String(s));
+const round = (n) => Math.round(n * 1e6) / 1e6;
 
-/** All AlderonIds mentioned in an RCON reply (PlayerInfo / PlayerInfoAll). */
+/** All AlderonIds mentioned in an RCON reply. */
 export function alderonIdsIn(text) {
   return [...new Set(String(text ?? '').match(AGID) ?? [])];
 }
 
-/** The attribute value in a GetAttr reply, or null. Ignores the echoed command and any ids. */
+/** The value in a GetAttr reply ("Property maxhealth is 400."), or null. */
 export function attrValueIn(reply) {
-  const body = String(reply ?? '').replace(/^\s*\([^)]*\)\s*:?/, '').replace(AGID, ' ');
-  const nums = body.match(/-?\d+(?:\.\d+)?/g);
-  if (!nums) return null;
-  const n = Number(nums[nums.length - 1]);
-  return Number.isFinite(n) ? n : null;
+  const body = String(reply ?? '').replace(/^\s*\([^)]*\)\s*:?/, '');
+  const m = /\bis\s+(-?\d+(?:\.\d+)?)/.exec(body);
+  if (m) return Number(m[1]);
+  if (/no player|incorrect|not exist|invalid|unknown/i.test(body)) return null;
+  const nums = body.replace(AGID, ' ').match(/-?\d+(?:\.\d+)?/g);
+  return nums ? Number(nums[nums.length - 1]) : null;
+}
+
+/** Players spawned into the map, from a PlayerInfoAll reply: [{ id, name, dino, growth }]. */
+export function playersIn(reply) {
+  const out = [];
+  for (const line of String(reply ?? '').split(/\r?\n/)) {
+    const m = /Name: (.*?) \/ AGID: (\d{3}-\d{3}-\d{3}) \/ Dinosaur: (.*?) \/.*?Growth: (-?[\d.]+)/.exec(line);
+    if (m && m[3].trim() !== '-') out.push({ name: m[1], id: m[2], dino: m[3], growth: Number(m[4]) });
+  }
+  return out;
 }
 
 // Case-insensitive field lookup, since webhook field names vary (CharacterID / CharacterId).
@@ -35,39 +56,57 @@ const field = (o, name) => {
 };
 
 /**
- * Which reward rules a webhook earns. Pure, so it is easy to test.
- * Rule: { event, points, idField?, nameField?, where?: { Field: "regex" }, message? }
- * Returns [{ id, name, points, rule }].
+ * Roll one stage's inherits. Pure given `random`.
+ * stage: { pick: number | "all", pool: [{ attribute, amount } | { attribute, min, max, step }, weight?] }
+ * Returns [{ attribute, amount }].
  */
-export function rewardsFor(rules, type, body) {
-  const out = [];
-  for (const rule of rules ?? []) {
-    if (String(rule.event).toLowerCase() !== String(type).toLowerCase()) continue;
-    const ok = Object.entries(rule.where ?? {}).every(([k, re]) => new RegExp(re, 'i').test(String(field(body, k) ?? '')));
-    if (!ok) continue;
-    const id = field(body, rule.idField ?? 'PlayerAlderonId') ?? field(body, 'AlderonId');
-    if (!isId(id) || !(rule.points > 0)) continue;
-    out.push({ id: String(id), name: field(body, rule.nameField ?? 'PlayerName'), points: rule.points, rule });
+export function rollStage(stage, random = Math.random) {
+  const pool = [...(stage.pool ?? [])];
+  const want = stage.pick === 'all' ? pool.length : Math.min(stage.pick ?? 1, pool.length);
+  const picks = [];
+  while (picks.length < want) {
+    const total = pool.reduce((s, o) => s + (o.weight ?? 1), 0);
+    let r = random() * total;
+    let i = pool.findIndex((o) => (r -= (o.weight ?? 1)) < 0);
+    if (i < 0) i = pool.length - 1;
+    const [o] = pool.splice(i, 1);
+    let amount = o.amount;
+    if (amount == null) {
+      const step = o.step ?? (Number.isInteger(o.min) && Number.isInteger(o.max) ? 1 : 0.01);
+      amount = o.min + Math.round((random() * (o.max - o.min)) / step) * step;
+    }
+    picks.push({ attribute: o.attribute, amount: round(amount) });
   }
-  return out;
+  return picks;
 }
 
-export class HealthBuffs {
-  constructor({ file, send, log = () => {}, attribute = 'MaxHealth', maxPoints = 1000, tolerance = 0.25 }) {
-    Object.assign(this, { file, send, log, attribute, maxPoints, tolerance });
-    this.buffs = {}; // alderonId -> { points, name, lastApplied, history: [{ at, points, why }] }
-    this.queue = Promise.resolve(); // one change at a time, so two rewards can't interleave
+export class Bonuses {
+  /**
+   * cfg: { stages, labels, caps, reapply: 'spawn' | 'change', adoption: boolean }
+   * tell(playerName, text): send the player a message (optional).
+   */
+  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random }) {
+    Object.assign(this, { file, send, log, tell, random });
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, ...cfg };
+    this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
+    // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
+    //                      on{attr: {amount, base, value}}, fresh, log[] }
+    // active: alderonId -> cid of the creature they are spawned in as
+    // pendingNest: alderonId -> nest info, waiting for that player's hatchling to spawn
+    this.state = { characters: {}, active: {}, pendingNest: {} };
+    this.queue = Promise.resolve(); // one change at a time
+    this.warned = new Set();
     this.load();
   }
 
   load() {
-    try { this.buffs = JSON.parse(fs.readFileSync(this.file, 'utf8')); }
+    try { this.state = { ...this.state, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; }
     catch (e) { if (e.code !== 'ENOENT') throw new Error(`Cannot read ${this.file}: ${e.message}`); }
   }
 
   save() {
     const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.buffs, null, 2) + '\n');
+    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2) + '\n');
     fs.renameSync(tmp, this.file);
   }
 
@@ -77,131 +116,229 @@ export class HealthBuffs {
     return p;
   }
 
-  // Absolute, and well under 1, so that even a 1-point bonus is told apart from no change.
-  near(a, b) { return Math.abs(a - b) <= this.tolerance; }
+  label(attr) { return this.cfg.labels[attr] ?? attr; }
+  describe(bonuses) { return Object.entries(bonuses).map(([a, n]) => `${this.label(a)} ${n}`).join(', '); }
 
-  async read(id) { return attrValueIn(await this.send(`getattr ${id} ${this.attribute}`)); }
+  #char(cid, body) {
+    const c = (this.state.characters[cid] ??= { stages: [], bonuses: {}, on: {}, log: [] });
+    if (body) {
+      c.player = field(body, 'PlayerName') ?? c.player;
+      c.alderonId = field(body, 'PlayerAlderonId') ?? c.alderonId;
+      c.name = field(body, 'CharacterName') ?? c.name;
+      c.dino = field(body, 'DinosaurType') ?? c.dino;
+    }
+    return c;
+  }
 
-  /** Find the AlderonId for a player name (or pass an id straight through). Null if not online. */
+  /** The creature a player is spawned in as, or null. */
+  current(id) {
+    const cid = this.state.active[id];
+    return cid ? { cid, c: this.state.characters[cid] } : null;
+  }
+
+  async read(id, attr) { return attrValueIn(await this.send(`getattr ${id} ${attr}`)); }
+
   async resolve(nameOrId) {
     if (isId(nameOrId)) return String(nameOrId);
     return alderonIdsIn(await this.send(`playerinfo ${nameOrId}`))[0] ?? null;
   }
 
-  /**
-   * Make sure one online player's bonus is in place.
-   * Returns 'intact' | 'applied' | 'unreadable' | 'failed' | 'none'.
-   */
-  check(id) { return this.#serial(() => this.#check(id)); }
+  // ---- events ---------------------------------------------------------------------
 
-  async #check(id) {
-    const b = this.buffs[id];
-    if (!b || !(b.points > 0)) return 'none';
-    const cur = await this.read(id);
-    if (cur == null || cur <= 0) return 'unreadable';
-    if (b.lastApplied != null && this.near(cur, b.lastApplied)) return 'intact';
-    return this.#add(id, b, cur, b.points);
-  }
-
-  // ModAttr `amount` onto the live value `cur`, then record what the game reports.
-  async #add(id, b, cur, amount) {
-    await this.send(`modattr ${id} ${this.attribute} ${amount}`);
-    const after = await this.read(id);
-    if (after == null || this.near(after, cur)) {
-      this.log(`buff: ModAttr had no effect for ${b.name ?? id} (${this.attribute} still ${after ?? 'unreadable'})`);
-      b.lastApplied = null; // unknown state: the next check starts from whatever is there
-      this.save();
-      return 'failed';
-    }
-    if (!this.near(after, cur + amount)) {
-      this.log(`buff: ${b.name ?? id} ${this.attribute} is ${after}, expected ${cur + amount}; treating ${after} as applied`);
-    }
-    b.lastApplied = after;
-    this.save();
-    this.log(`buff: ${b.name ?? id} ${this.attribute} ${cur} -> ${after} (bonus ${b.points})`);
-    return 'applied';
-  }
-
-  /**
-   * Give a player `points` more bonus health (kept forever). Works if they are offline too:
-   * the points are stored and applied when they are next seen.
-   * Returns { status, added, total } where `added` may be less than asked because of maxPoints.
-   */
-  award(id, points, { name, why } = {}) {
+  /** Feed every webhook here. Returns a promise that settles when it has been handled. */
+  onEvent(type, body) {
     return this.#serial(async () => {
-      const b = (this.buffs[id] ??= { points: 0, name, lastApplied: null, history: [] });
-      if (name) b.name = name;
-      const added = Math.max(0, Math.min(points, this.maxPoints - b.points));
-      if (!added) return { status: 'capped', added: 0, total: b.points };
-      const had = b.points;
-      b.points += added;
-      (b.history ??= []).push({ at: new Date().toISOString(), points: added, why });
-      if (b.history.length > 50) b.history.splice(0, b.history.length - 50);
-      this.save();
+      const t = String(type).toLowerCase();
+      const id = field(body, 'PlayerAlderonId') ?? field(body, 'AlderonId');
+      const cid = field(body, 'CharacterID');
+      const growth = Number(field(body, 'DinosaurGrowth'));
 
-      const cur = await this.read(id).catch(() => null);
-      if (cur == null || cur <= 0) return { status: 'unreadable', added, total: b.points };
-      // Old bonus still in place: only the new points are missing. Otherwise add the lot.
-      const intact = had > 0 && b.lastApplied != null && this.near(cur, b.lastApplied);
-      const status = await this.#add(id, b, cur, intact ? added : b.points);
-      return { status, added, total: b.points };
-    });
-  }
-
-  /** Remove a player's bonus entirely and put their health back if the bonus is currently on. */
-  revoke(id) {
-    return this.#serial(async () => {
-      const b = this.buffs[id];
-      if (!b) return false;
-      const cur = await this.read(id).catch(() => null);
-      if (cur != null && b.lastApplied != null && this.near(cur, b.lastApplied)) {
-        await this.send(`setattr ${id} ${this.attribute} ${Math.round(cur - b.points)}`);
+      if (t === 'playerjoinnest') return this.#joinedNest(body);
+      if ((t === 'playerleave' || t === 'playerlogout') && isId(id)) {
+        delete this.state.active[id];
+        return this.save();
       }
-      delete this.buffs[id];
-      this.save();
-      return true;
+      if (!isId(id) || !cid) return;
+
+      if (t === 'playerrespawn') {
+        this.state.active[id] = cid;
+        const c = this.#char(cid, body);
+        c.fresh = true; // a newly spawned dinosaur has the game's own stats
+        const nest = this.state.pendingNest[id];
+        if (nest && !c.nested && this.#isNewborn(growth)) {
+          c.nested = nest;
+          delete this.state.pendingNest[id];
+          this.log(`bonus: ${c.name ?? cid} (${c.player}) is a nested hatchling`);
+        }
+        this.save();
+      }
+      // Any event that reports this creature's growth can move it to the next stage.
+      if (this.state.active[id] === cid && Number.isFinite(growth)) await this.#refresh(id, growth);
     });
   }
 
-  /** Check every player with a bonus who is online right now. */
+  #isNewborn(growth) {
+    const next = this.cfg.stages.find((s) => s.growth > 0)?.growth ?? 0.25;
+    return !Number.isFinite(growth) || growth < next;
+  }
+
+  #joinedNest(body) {
+    const type = field(body, 'InviteType') ?? 'Baby';
+    if (!this.cfg.adoption && /adopt/i.test(type)) return;
+    const child = field(body, 'ChildAlderonId') ?? field(body, 'PlayerAlderonId');
+    if (!isId(child)) return;
+    const nest = { at: new Date().toISOString(), type, parent: field(body, 'ParentName'), parentId: field(body, 'ParentAlderonId') };
+    // If the webhook is about the child's own creature we know which one it is; otherwise
+    // wait for that player's next hatchling to spawn.
+    const cid = field(body, 'PlayerAlderonId') === child ? field(body, 'CharacterID') : null;
+    if (cid) {
+      const c = this.#char(cid, body);
+      c.nested ??= nest;
+      this.log(`bonus: ${c.name ?? cid} (${c.player}) joined ${nest.parent ?? 'a'} nest`);
+    } else {
+      this.state.pendingNest[child] = nest;
+    }
+    this.save();
+  }
+
+  // ---- stages and applying --------------------------------------------------------
+
+  /** Award any growth stages this creature has reached, then make sure its bonuses are on. */
+  refresh(id, growth) { return this.#serial(() => this.#refresh(id, growth)); }
+
+  async #refresh(id, growth) {
+    const cur = this.current(id);
+    if (!cur?.c) return;
+    const { c } = cur;
+    if (c.nested && Number.isFinite(growth)) {
+      for (const stage of this.cfg.stages) {
+        if (growth + 1e-6 < stage.growth || c.stages.includes(stage.name)) continue;
+        const picks = rollStage(stage, this.random).map((p) => ({ ...p, amount: this.#grant(c, p.attribute, p.amount) })).filter((p) => p.amount);
+        c.stages.push(stage.name);
+        c.log.push({ at: new Date().toISOString(), why: stage.name, picks });
+        this.save();
+        const got = this.describe(Object.fromEntries(picks.map((p) => [p.attribute, p.amount])));
+        this.log(`bonus: ${c.name} (${c.player}) reached ${stage.name}: ${got || 'nothing'}`);
+        if (got && c.player) await this.tell(c.player, `${c.name} reached ${stage.name} and inherited - ${got}`).catch(() => {});
+      }
+    }
+    await this.#apply(id, c);
+  }
+
+  // Add to a creature's stored total, respecting caps. Returns the amount actually added.
+  #grant(c, attr, amount) {
+    const cap = this.cfg.caps[attr];
+    const had = c.bonuses[attr] ?? 0;
+    const total = cap != null ? Math.min(had + amount, cap) : had + amount;
+    if (total === had) return 0;
+    c.bonuses[attr] = round(total);
+    return round(total - had);
+  }
+
+  async #apply(id, c) {
+    const fresh = c.fresh;
+    for (const [attr, total] of Object.entries(c.bonuses)) {
+      if (!total) continue;
+      const cur = await this.read(id, attr);
+      if (cur == null) { this.#warn(`${id}|${attr}`, `bonus: can't read ${attr} for ${c.player ?? id}`); continue; }
+      const on = c.on[attr];
+      const near = (a, b) => Math.abs(a - b) <= Math.max(1e-6, Math.abs(total) * 0.2);
+      let add;
+      if (on && near(cur, on.value)) {
+        if (Math.abs(total - on.amount) < 1e-9) continue; // in place
+        add = round(total - on.amount); // earned more since it was applied
+      } else if (!on || fresh || near(cur, on.base) || this.cfg.reapply === 'change') {
+        add = total; // not on this dinosaur
+      } else {
+        this.#warn(`${id}|${attr}|${cur}`, `bonus: ${c.name} ${attr} is ${cur}, expected ${on.value} or ${on.base}; leaving it alone`);
+        continue;
+      }
+      await this.send(`modattr ${id} ${attr} ${add}`);
+      const after = await this.read(id, attr);
+      if (after == null || Math.abs(after - cur) < Math.abs(add) * 0.2) {
+        this.log(`bonus: ModAttr ${attr} ${add} had no effect for ${c.name} (now ${after ?? 'unreadable'})`);
+        continue;
+      }
+      c.on[attr] = add === total ? { amount: total, base: cur, value: after } : { amount: total, base: on.base, value: after };
+      this.log(`bonus: ${c.name} (${c.player}) ${attr} ${cur} -> ${after}`);
+    }
+    c.fresh = false;
+    this.save();
+  }
+
+  #warn(key, msg) {
+    if (this.warned.has(key)) return;
+    this.warned.add(key);
+    this.log(msg);
+  }
+
+  /** Check everyone who is spawned in: growth stages and missing bonuses. */
   async sweep() {
-    if (!Object.keys(this.buffs).length) return;
-    const online = alderonIdsIn(await this.send('playerinfoall'));
-    for (const id of online) {
-      if (this.buffs[id]) await this.check(id).catch((e) => this.log(`buff: check failed for ${id}: ${e.message}`));
+    if (!Object.keys(this.state.active).length) return;
+    const online = playersIn(await this.send('playerinfoall'));
+    for (const p of online) {
+      if (this.state.active[p.id]) await this.refresh(p.id, p.growth).catch((e) => this.log(`bonus: check failed for ${p.name}: ${e.message}`));
     }
   }
 
+  // ---- chat commands --------------------------------------------------------------
+
+  /** `.inherit`: what the caller's current creature has. */
+  mine(id) {
+    const cur = id && this.current(id);
+    if (!cur?.c) return 'Spawn in first, then try again.';
+    const { c } = cur;
+    const list = this.describe(c.bonuses);
+    return list ? `${c.name} has inherited - ${list}` : `${c.name} has no inherited bonuses${c.nested ? ' yet' : ''}.`;
+  }
+
   /**
-   * Admin chat command. args: ["25", "Some", "Name"] | ["off", "Some Name"] | ["list"].
-   * `clean` strips unsafe characters from player-typed text. Returns the reply text.
+   * Admin: [attr, amount, ...player] | ["show", ...player] | ["clear", ...player] | ["nest", ...player]
+   * Acts on the creature the player is spawned in as.
    */
-  async command(args, { by, clean = (s) => s, usage = 'hpbuff' } = {}) {
-    const help = `Usage: ${usage} <points> <player> | ${usage} off <player> | ${usage} list`;
-    const [first, ...rest] = args;
-    if (!first) return help;
+  admin(args, { by, clean = (s) => s, usage = 'bonus' } = {}) {
+    return this.#serial(async () => {
+      const help = `Usage: ${usage} <stat> <amount> <player> | ${usage} show|clear|nest <player>`;
+      const verb = (args[0] ?? '').toLowerCase();
+      const simple = ['show', 'clear', 'nest'].includes(verb);
+      const who = clean(args.slice(simple ? 1 : 2).join(' '));
+      if (!verb || !who) return help;
+      const id = await this.resolve(who);
+      const cur = id && this.current(id);
+      if (!cur?.c) return `${who} needs to be spawned in (seen since the bot started).`;
+      const { c } = cur;
 
-    if (first.toLowerCase() === 'list') {
-      const rows = Object.entries(this.buffs).map(([id, b]) => `${b.name ?? id} +${b.points}`);
-      return rows.length ? `Bonus health: ${rows.join(', ')}` : 'Nobody has bonus health.';
-    }
+      if (verb === 'show') {
+        return `${c.name} (${c.dino}) - ${this.describe(c.bonuses) || 'no bonuses'}. Nested - ${c.nested ? 'yes' : 'no'}. Stages - ${c.stages.join(' ') || 'none'}`;
+      }
+      if (verb === 'nest') {
+        c.nested ??= { at: new Date().toISOString(), type: 'Admin', parent: by };
+        this.save();
+        const p = playersIn(await this.send(`playerinfo ${id}`))[0];
+        await this.#refresh(id, p?.growth);
+        return `${c.name} is now a nested creature. ${this.mine(id)}`;
+      }
+      if (verb === 'clear') {
+        for (const [attr, on] of Object.entries(c.on)) {
+          const now = await this.read(id, attr).catch(() => null);
+          if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`);
+        }
+        Object.assign(c, { bonuses: {}, on: {}, stages: [], nested: undefined });
+        c.log.push({ at: new Date().toISOString(), why: `cleared by ${by}` });
+        this.save();
+        return `Cleared all bonuses on ${c.name}.`;
+      }
 
-    const who = clean(rest.join(' '));
-    if (!who) return help;
-    const off = first.toLowerCase() === 'off';
-    const points = Number(first);
-    if (!off && !(Number.isInteger(points) && points > 0)) return 'Points must be a whole number above 0.';
-
-    const stored = Object.entries(this.buffs).find(([, b]) => b.name?.toLowerCase() === who.toLowerCase())?.[0];
-    const id = (await this.resolve(who)) ?? stored ?? null;
-    if (!id) return `Can't find ${who}. They need to be online (or use their AlderonId).`;
-
-    if (off) return (await this.revoke(id)) ? `Bonus health removed from ${who}.` : `${who} has no bonus health.`;
-
-    const r = await this.award(id, points, { name: isId(who) ? undefined : who, why: `admin ${by ?? ''}`.trim() });
-    if (r.status === 'capped') return `${who} is already at the cap (${r.total} bonus health).`;
-    const capped = r.added < points ? ` (capped at ${this.maxPoints})` : '';
-    if (r.status === 'applied') return `${who} gained ${r.added} permanent bonus health, total ${r.total}${capped}.`;
-    return `Saved +${r.added} for ${who}, total ${r.total}${capped}, but couldn't apply it yet (${r.status}). It will retry automatically.`;
+      const attr = clean(args[0]);
+      const amount = Number(args[1]);
+      if (!attr || !Number.isFinite(amount) || amount <= 0) return help;
+      if ((await this.read(id, attr)) == null) return `The server doesn't have a readable stat called ${attr} for ${who}.`;
+      const added = this.#grant(c, attr, amount);
+      if (!added) return `${c.name} is at the cap for ${this.label(attr)}.`;
+      c.log.push({ at: new Date().toISOString(), why: `admin ${by ?? ''}`.trim(), picks: [{ attribute: attr, amount: added }] });
+      await this.#apply(id, c);
+      const ok = c.on[attr] && Math.abs(c.on[attr].amount - c.bonuses[attr]) < 1e-9;
+      return ok ? `${c.name} gained ${this.label(attr)} ${added}, permanently.` : `Saved ${this.label(attr)} ${added} for ${c.name}, but it didn't apply yet. Check the bot log.`;
+    });
   }
 }

@@ -78,21 +78,27 @@ The bot can run on a different machine from the game server. Log tailing doesn't
 3. On the bot machine, open the port to the game server only: `sudo ufw allow from <game server IP> to any port 8090 proto tcp`.
 4. Install the service: copy `deploy/pot-bot.service` to `~/.config/systemd/user/`, then `systemctl --user enable --now pot-bot`. Logs: `journalctl --user -u pot-bot -f`.
 
-## Permanent bonus health
-Health added with `ModAttr` is lost when a player goes back to character select or relogs. The bot keeps each player's earned points in `bot/buffs.json` (by AlderonId) and adds them back whenever the game has reset them. It checks online players every `pollSec` seconds and a few seconds after a `PlayerRespawn` webhook, and remembers the value it left so points are never added twice.
+## Permanent stat bonuses and nest inherits
+A stat changed with `ModAttr` is lost when a player goes back to character select or relogs. The bot keeps each creature's bonuses in `bot/buffs.json` (by CharacterID) and puts them back after every spawn. It needs the `PlayerRespawn`, `PlayerLeave`, `PlayerQuestComplete` and `PlayerJoinNest` webhooks.
 
-Admins, in game chat: `.hpbuff 25 <player>` (give 25 points), `.hpbuff off <player>` (remove all), `.hpbuff list`.
-
-Points can also be earned from webhook events. Add rules under `healthBuff.rewards` in `bot/config.json`:
+**Inherits.** A creature that joins a nest is marked as nested. Each time it reaches a growth stage it rolls from that stage's pool, once per stage, and the player is told what it inherited. Stages live in `bot/config.json`:
 
 ```json
-"healthBuff": {
-  "maxPoints": 1000,
-  "rewards": [
-    { "name": "quest", "event": "PlayerQuestComplete", "where": { "Quest": "^Collect" }, "points": 5 },
-    { "name": "nested", "event": "PlayerJoinNest", "idField": "ChildAlderonId", "nameField": "ChildName", "points": 25 }
+"bonuses": {
+  "adoption": true,
+  "labels": { "MaxHealth": "Max Health" },
+  "caps": { "MaxHealth": 500 },
+  "stages": [
+    { "name": "Hatchling", "growth": 0, "pick": 1, "pool": [
+      { "attribute": "MaxStamina", "amount": 10 },
+      { "attribute": "MaxHealth", "min": 20, "max": 60, "step": 10, "weight": 3 } ] },
+    { "name": "Juvenile", "growth": 0.25, "pick": "all", "pool": [ { "attribute": "MaxHealth", "amount": 50 } ] }
   ]
 }
 ```
 
-`where` is a set of regexes matched against fields of the webhook payload. `idField` / `nameField` say which player in the payload gets the points (default `PlayerAlderonId` / `PlayerName`). Every webhook the bot receives is written to `bot/webhook-samples.log`, which is the place to look up real quest names and field names.
+`pick` is how many different entries a stage gives (`"all"` for every one). An entry has a fixed `amount` or a random `min`..`max`; `weight` makes it more likely. `caps` limits a creature's total per stat.
+
+**Chat.** Anyone: `.inherit` shows what their current creature has. Admins: `.bonus <stat> <amount> <player>`, `.bonus show <player>`, `.bonus nest <player>` (mark as nested by hand), `.bonus clear <player>`.
+
+**Rules for stats.** Only use stats that hold still, such as `MaxHealth`, `MaxStamina`, rates and multipliers. A stat that moves during play (`Health`, `Stamina`) can't be tracked. Test a new stat with `.bonus` on one creature before putting it in a pool. If a stat changes for a reason the bot can't explain (not a spawn), it leaves that stat alone and logs it; set `"reapply": "change"` only if the game is known to drop bonuses on growth.

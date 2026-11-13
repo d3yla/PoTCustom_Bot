@@ -18,26 +18,83 @@
   "replyCommand": "systemmessage {player} {text}",
   "admins": [],
   "adminsByIdOnly": false,
-  "healthBuff": {
-    "command": "hpbuff",
-    "attribute": "MaxHealth",
-    "maxPoints": 1000,
+  "bonuses": {
     "pollSec": 30,
-    "rewards": [
+    "adoption": true,
+    "reapply": "spawn",
+    "labels": {
+      "MaxHealth": "Max Health",
+      "MaxStamina": "Max Stamina"
+    },
+    "caps": {
+      "MaxHealth": 500
+    },
+    "stages": [
       {
-        "name": "quest",
-        "event": "PlayerQuestComplete",
-        "where": {
-          "Quest": ".*"
-        },
-        "points": 5
+        "name": "Hatchling",
+        "growth": 0,
+        "pick": 1,
+        "pool": [
+          {
+            "attribute": "MaxStamina",
+            "amount": 10
+          },
+          {
+            "attribute": "MaxHealth",
+            "amount": 50
+          }
+        ]
       },
       {
-        "name": "nested",
-        "event": "PlayerJoinNest",
-        "idField": "ChildAlderonId",
-        "nameField": "ChildName",
-        "points": 25
+        "name": "Juvenile",
+        "growth": 0.25,
+        "pick": 1,
+        "pool": [
+          {
+            "attribute": "MaxHealth",
+            "min": 20,
+            "max": 60,
+            "step": 10
+          }
+        ]
+      },
+      {
+        "name": "Adolescent",
+        "growth": 0.5,
+        "pick": 1,
+        "pool": [
+          {
+            "attribute": "MaxHealth",
+            "amount": 50,
+            "weight": 3
+          },
+          {
+            "attribute": "MaxStamina",
+            "amount": 20
+          }
+        ]
+      },
+      {
+        "name": "Sub Adult",
+        "growth": 0.75,
+        "pick": 1,
+        "pool": [
+          {
+            "attribute": "MaxHealth",
+            "amount": 50
+          }
+        ]
+      },
+      {
+        "name": "Adult",
+        "growth": 1,
+        "pick": 1,
+        "pool": [
+          {
+            "attribute": "MaxHealth",
+            "amount": 100
+          }
+        ]
       }
     ]
   },

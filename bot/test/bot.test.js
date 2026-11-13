@@ -168,112 +168,155 @@ test('webhook allowFrom rejects senders that are not listed', async () => {
   allowed.stop();
 });
 
-import { HealthBuffs, attrValueIn, alderonIdsIn, rewardsFor } from '../src/buffs.js';
+import { Bonuses, attrValueIn, alderonIdsIn, playersIn, rollStage } from '../src/buffs.js';
 
-test('attrValueIn / alderonIdsIn read RCON replies', () => {
-  assert.equal(attrValueIn('(getattr 123-456-789 MaxHealth): MaxHealth: 1500.5'), 1500.5);
-  assert.equal(attrValueIn('(getattr Bob2 MaxHealth): 123-456-789 has MaxHealth 900'), 900);
-  assert.equal(attrValueIn('(getattr): Incorrect Syntax, type /help.'), null);
-  // Real replies from a live server:
+test('RCON reply parsing (real server formats)', () => {
   assert.equal(attrValueIn('(getattr 400-500-600 MaxHealth): Property maxhealth is 400.'), 400);
-  assert.equal(attrValueIn('(getattr 400-500-600 Growth): Property growth is 0.25.'), 0.25);
-  assert.deepEqual(alderonIdsIn('(playerinfoall): Total Players: 1. \nName: Sloppy2nds / AGID: 400-500-600 / Dinosaur: Dryosaurus / Role: Server Owner / Marks: 94816 / Growth: 1 / Location: (X=113591.670 Y=-361209.950 Z=-1690.230)'), ['400-500-600']);
-  assert.deepEqual(alderonIdsIn('Name: Bob / AGID: 123-456-789\nName: Al / AGID: 111-222-333 / 123-456-789'), ['123-456-789', '111-222-333']);
+  assert.equal(attrValueIn('(getattr 400-500-600 Growth): Property growth is 0.27396.'), 0.27396);
+  assert.equal(attrValueIn("(getattr Bob2 MaxHealth): No player with the username 'Bob2'."), null);
+  assert.equal(attrValueIn('(getattr): Incorrect Syntax, type /help.'), null);
+  const all = '(playerinfoall): Total Players: 2. \nName: Sloppy2nds / AGID: 400-500-600 / Dinosaur: Dryosaurus / Role: Server Owner / Marks: 94816 / Growth: 0.5 / Location: (X=1.0 Y=-2.0 Z=3.0)\nName: DayDay / AGID: 100-200-300 / Dinosaur: - / Role: Server Owner / Marks: 0 / Growth: 0 / Location: (-)';
+  assert.deepEqual(playersIn(all), [{ name: 'Sloppy2nds', id: '400-500-600', dino: 'Dryosaurus', growth: 0.5 }]);
+  assert.deepEqual(alderonIdsIn(all), ['400-500-600', '100-200-300']);
 });
 
-function fakeGame(hp = 1000) {
-  const game = { hp, mods: 0, online: true };
-  game.send = async (cmd) => {
-    const [name, id, , value] = cmd.split(' ');
-    if (name === 'playerinfo') return cmd.includes('Bob') && game.online ? 'Name: Bob / AGID: 123-456-789' : 'Player not found';
-    if (name === 'playerinfoall') return game.online ? 'Total Players: 1.\nName: Bob / AGID: 123-456-789' : 'Total Players: 0.';
-    if (!game.online) return 'Player not found';
-    if (name === 'getattr') return `(${cmd}): MaxHealth: ${game.hp}`;
-    if (name === 'modattr') { assert.equal(id, '123-456-789'); game.hp += Number(value); game.mods++; return ''; }
-    if (name === 'setattr') { game.hp = Number(value); return ''; }
+test('rollStage picks from the pool without repeats', () => {
+  const stage = { pick: 2, pool: [{ attribute: 'A', amount: 1 }, { attribute: 'B', amount: 2 }, { attribute: 'C', min: 10, max: 20 }] };
+  for (let i = 0; i < 50; i++) {
+    const picks = rollStage(stage);
+    assert.equal(picks.length, 2);
+    assert.notEqual(picks[0].attribute, picks[1].attribute);
+    for (const p of picks) if (p.attribute === 'C') assert.ok(Number.isInteger(p.amount) && p.amount >= 10 && p.amount <= 20);
+  }
+  assert.deepEqual(rollStage({ pick: 'all', pool: stage.pool.slice(0, 2) }).map((p) => p.attribute).sort(), ['A', 'B']);
+  assert.deepEqual(rollStage({ pool: stage.pool }, () => 0), [{ attribute: 'A', amount: 1 }]);
+});
+
+// A pretend game: one player, stats that reset to the creature's base on every spawn.
+function fakeGame() {
+  const BOB = '123-456-789';
+  const g = { BOB, mods: 0, online: true, growth: 0, base: (attr) => ({ MaxHealth: 100 + 400 * g.growth, MaxStamina: 50, SprintingSpeedMultiplier: 1 }[attr]), stats: {} };
+  g.spawn = () => { g.stats = {}; };
+  g.get = (attr) => g.stats[attr] ?? g.base(attr);
+  g.send = async (cmd) => {
+    const [name, id, attr, value] = cmd.split(' ');
+    const line = `Name: Bob / AGID: ${BOB} / Dinosaur: Rex / Role: None / Marks: 0 / Growth: ${g.growth} / Location: (X=1 Y=2 Z=3)`;
+    if (name === 'playerinfoall') return g.online ? `Total Players: 1. \n${line}` : 'Total Players: 0. ';
+    if (name === 'playerinfo') return g.online && (id === BOB || id === 'Bob') ? line : `No player with the username '${id}'.`;
+    if (!g.online || id !== BOB) return `No player with the username '${id}'.`;
+    if (g.base(attr) === undefined) return 'Incorrect Syntax, type /help.';
+    if (name === 'getattr') return `(${cmd}): Property ${attr.toLowerCase()} is ${g.get(attr)}.`;
+    if (name === 'modattr') { g.stats[attr] = g.get(attr) + Number(value); g.mods++; return `Property modified by ${value}.`; }
+    if (name === 'setattr') { g.stats[attr] = Number(value); return 'Property set.'; }
     return '';
   };
-  return game;
+  g.event = (type, extra = {}) => [type, { PlayerName: 'Bob', PlayerAlderonId: BOB, CharacterID: 'CHAR1', CharacterName: 'Rexy', DinosaurType: 'Rex', DinosaurGrowth: g.growth, ...extra }];
+  return g;
 }
 const tmpBuffFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'buff-')), 'buffs.json');
-const BOB = '123-456-789';
+const STAGES = [
+  { name: 'Hatchling', growth: 0, pick: 'all', pool: [{ attribute: 'MaxStamina', amount: 10 }, { attribute: 'MaxHealth', amount: 50 }] },
+  { name: 'Juvenile', growth: 0.25, pick: 1, pool: [{ attribute: 'SprintingSpeedMultiplier', amount: 0.1 }] },
+  { name: 'Adult', growth: 1, pick: 1, pool: [{ attribute: 'MaxHealth', min: 20, max: 20 }] },
+];
 
-test('bonus health: survives resets, never stacks, adds up, comes off cleanly', async () => {
+test('nest inherits: rolled once per growth stage, re-applied after every spawn, never doubled', async () => {
+  const g = fakeGame();
   const file = tmpBuffFile();
-  const game = fakeGame();
-  const mk = () => new HealthBuffs({ file, send: game.send, maxPoints: 100 });
-  let buffs = mk();
+  const told = [];
+  const mk = () => new Bonuses({ file, send: g.send, tell: async (p, t) => told.push(t), cfg: { stages: STAGES, labels: { MaxHealth: 'Max Health' } } });
+  let b = mk();
 
-  assert.match(await buffs.command(['20', 'Bob'], { by: 'admin' }), /gained 20 permanent bonus health, total 20/);
-  assert.equal(game.hp, 1020);
-  await buffs.sweep(); await buffs.sweep();
-  assert.equal(game.hp, 1020, 'bonus that is in place is left alone');
-  assert.equal(game.mods, 1);
+  // Not nested: spawning earns nothing.
+  await b.onEvent(...g.event('PlayerRespawn', { CharacterID: 'OTHER', CharacterName: 'Plain' }));
+  assert.equal(g.mods, 0);
+  assert.match(b.mine(g.BOB), /Plain has no inherited bonuses\./);
+  await b.onEvent(...g.event('PlayerLeave', { CharacterID: 'OTHER' }));
+  assert.match(b.mine(g.BOB), /Spawn in first/);
 
-  buffs = mk(); // bot restart must not add it again
-  await buffs.sweep();
-  assert.equal(game.hp, 1020);
+  // Joins a nest (webhook names another player's creature), then the hatchling spawns.
+  await b.onEvent('PlayerJoinNest', { PlayerName: 'Mum', PlayerAlderonId: '111-222-333', ParentName: 'Mum', ChildName: 'Bob', ChildAlderonId: g.BOB, InviteType: 'Baby' });
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(g.get('MaxHealth'), 150);
+  assert.equal(g.get('MaxStamina'), 60);
+  assert.match(told.at(-1), /Rexy reached Hatchling and inherited - /);
+  assert.match(b.mine(g.BOB), /Max Health 50/);
 
-  game.hp = 1100; // back from character select at a higher growth: stats rebuilt
-  await buffs.sweep();
-  assert.equal(game.hp, 1120);
+  await b.sweep(); await b.sweep();
+  assert.equal(g.mods, 2, 'bonuses that are in place are left alone');
 
-  // earning more while the old bonus is in place adds only the new points
-  assert.deepEqual(await buffs.award(BOB, 30, { name: 'Bob', why: 'quest' }), { status: 'applied', added: 30, total: 50 });
-  assert.equal(game.hp, 1150);
+  // Character select and back: stats reset, bonuses return, no new roll.
+  await b.onEvent(...g.event('PlayerLeave'));
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(g.get('MaxHealth'), 150);
+  assert.equal(told.length, 1);
 
-  game.hp = 1100; // reset, then earn more before the bot noticed: whole bonus goes back on once
-  await buffs.award(BOB, 10, { why: 'nest' });
-  assert.equal(game.hp, 1160);
+  // A duplicate spawn webhook must not double anything.
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(g.get('MaxHealth'), 150);
 
-  // two rewards at the same moment don't interleave
-  await Promise.all([buffs.award(BOB, 5), buffs.award(BOB, 5), buffs.check(BOB)]);
-  assert.equal(game.hp, 1170);
+  // Bot restart mid-session keeps track.
+  b = mk();
+  await b.sweep();
+  assert.equal(g.get('MaxHealth'), 150);
 
-  const capped = await buffs.award(BOB, 500); // maxPoints 100
-  assert.equal(capped.added, 30);
-  assert.equal(game.hp, 1200);
-  assert.equal((await buffs.award(BOB, 1)).status, 'capped');
+  // Grows to Juvenile in play. Here the game keeps the modifier while the base rises,
+  // so the old bonus must be left alone and only the new stage added.
+  g.growth = 0.3; g.stats.MaxHealth = g.base('MaxHealth') + 50;
+  await b.sweep();
+  assert.equal(g.get('SprintingSpeedMultiplier'), 1.1);
+  assert.equal(g.get('MaxHealth'), g.base('MaxHealth') + 50, 'unexplained change is not treated as a reset');
+  assert.match(told.at(-1), /reached Juvenile/);
 
-  assert.match(await buffs.command(['list']), /Bob \+100/);
-  assert.match(await buffs.command(['20', 'Nobody']), /Can't find/);
-  assert.match(await buffs.command(['1.5', 'Bob']), /whole number/);
+  // Admin-grown straight to adult after a relog: Adult rolls once, everything is applied once.
+  await b.onEvent(...g.event('PlayerLeave'));
+  g.growth = 1; g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(g.get('MaxHealth'), 500 + 50 + 20);
+  assert.equal(g.get('MaxStamina'), 60);
+  assert.deepEqual(b.current(g.BOB).c.stages, ['Hatchling', 'Juvenile', 'Adult']);
+  await b.sweep();
+  assert.equal(g.get('MaxHealth'), 570);
 
-  assert.match(await buffs.command(['off', 'Bob']), /removed/);
-  assert.equal(game.hp, 1100);
-  await buffs.sweep();
-  assert.equal(game.hp, 1100);
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {});
+  // The player's other creature is separate.
+  await b.onEvent(...g.event('PlayerLeave'));
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn', { CharacterID: 'OTHER', CharacterName: 'Plain' }));
+  assert.equal(g.get('MaxHealth'), 500);
 });
 
-test('bonus health: points earned while unreadable are stored and applied later', async () => {
-  const game = fakeGame();
-  const buffs = new HealthBuffs({ file: tmpBuffFile(), send: game.send });
-  game.online = false;
-  assert.deepEqual(await buffs.award(BOB, 25, { name: 'Bob' }), { status: 'unreadable', added: 25, total: 25 });
-  assert.equal(game.hp, 1000);
-  game.online = true;
-  await buffs.sweep();
-  assert.equal(game.hp, 1025);
+test('admin .bonus: add, cap, show, nest, clear', async () => {
+  const g = fakeGame();
+  const b = new Bonuses({ file: tmpBuffFile(), send: g.send, cfg: { stages: STAGES, caps: { MaxHealth: 60 } } });
+  assert.match(await b.admin(['MaxHealth', '25', 'Bob']), /needs to be spawned in/);
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.match(await b.admin(['MaxHealth', '25', 'Bob'], { by: 'admin' }), /gained MaxHealth 25, permanently/);
+  assert.equal(g.get('MaxHealth'), 125);
+  assert.match(await b.admin(['MaxHealth', '100', 'Bob']), /gained MaxHealth 35/); // capped at 60
+  assert.equal(g.get('MaxHealth'), 160);
+  assert.match(await b.admin(['MaxHealth', '5', 'Bob']), /at the cap/);
+  assert.match(await b.admin(['Nonsense', '5', 'Bob']), /doesn't have a readable stat/);
+  assert.match(await b.admin(['MaxHealth', '-5', 'Bob']), /Usage/);
+  assert.match(await b.admin(['show', 'Bob']), /Rexy \(Rex\) - MaxHealth 60\. Nested - no/);
+
+  assert.match(await b.admin(['nest', 'Bob'], { by: 'admin' }), /now a nested creature/);
+  assert.equal(g.get('MaxStamina'), 60); // Hatchling stage rolled
+  assert.equal(g.get('MaxHealth'), 160); // MaxHealth already at its cap
+
+  assert.match(await b.admin(['clear', 'Bob'], { by: 'admin' }), /Cleared/);
+  assert.equal(g.get('MaxHealth'), 100);
+  assert.equal(g.get('MaxStamina'), 50);
+  await b.sweep();
+  assert.equal(g.get('MaxHealth'), 100);
 });
 
-test('bonus health: a ModAttr that does nothing is reported, not recorded', async () => {
-  const send = async (cmd) => (cmd.startsWith('getattr') ? 'MaxHealth: 1000' : cmd.startsWith('playerinfo') ? 'AGID: 123-456-789' : '');
-  const buffs = new HealthBuffs({ file: tmpBuffFile(), send });
-  assert.match(await buffs.command(['20', 'Bob']), /couldn't apply it yet \(failed\)/);
-  assert.equal(buffs.buffs[BOB].lastApplied, null);
-});
-
-test('rewardsFor matches webhook events to reward rules', () => {
-  const rules = [
-    { event: 'PlayerQuestComplete', where: { Quest: '^Collect' }, points: 5 },
-    { event: 'PlayerJoinNest', idField: 'ChildAlderonId', nameField: 'ChildName', points: 25 },
-  ];
-  const quest = { Quest: 'Collect Mushrooms', PlayerName: 'Bob', PlayerAlderonId: BOB };
-  assert.deepEqual(rewardsFor(rules, 'PlayerQuestComplete', quest).map((r) => [r.id, r.name, r.points]), [[BOB, 'Bob', 5]]);
-  assert.equal(rewardsFor(rules, 'PlayerQuestComplete', { ...quest, Quest: 'Deliver Meat' }).length, 0);
-  const nest = { PlayerName: 'Mum', PlayerAlderonId: '111-222-333', ChildName: 'Bob', ChildAlderonId: BOB };
-  assert.deepEqual(rewardsFor(rules, 'playerjoinnest', nest).map((r) => [r.id, r.name, r.points]), [[BOB, 'Bob', 25]]);
-  assert.equal(rewardsFor(rules, 'PlayerJoinNest', { ChildAlderonId: 'not-an-id' }).length, 0);
-  assert.equal(rewardsFor(undefined, 'PlayerChat', {}).length, 0);
+test('a ModAttr that does nothing is not recorded as applied', async () => {
+  const g = fakeGame();
+  const send = async (cmd) => (cmd.startsWith('modattr') ? '' : g.send(cmd));
+  const b = new Bonuses({ file: tmpBuffFile(), send });
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.match(await b.admin(['MaxHealth', '25', 'Bob']), /didn't apply yet/);
+  assert.equal(b.current(g.BOB).c.on.MaxHealth, undefined);
 });
