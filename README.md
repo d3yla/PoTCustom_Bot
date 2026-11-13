@@ -81,7 +81,7 @@ The bot can run on a different machine from the game server. Log tailing doesn't
 ## Permanent stat bonuses and nest inherits
 A stat changed with `ModAttr` is lost when a player goes back to character select or relogs. The bot keeps each creature's bonuses in `bot/buffs.json` (by CharacterID) and puts them back after every spawn. It needs the `PlayerRespawn`, `PlayerLeave`, `PlayerQuestComplete` and `PlayerJoinNest` webhooks.
 
-**Inherits.** A creature that joins a nest is marked as nested. Each time it reaches a growth stage it rolls from that stage's pool, once per stage, and the player is told what it inherited. Stages live in `bot/config.json`:
+**Inherits.** A creature that joins a nest is marked as nested. The game re-uses the same CharacterID when an existing creature is hatched again, so every hatch wipes what that creature had (inherits, stage history, survival streak) and it starts over with fresh rolls. Each time it reaches a growth stage it rolls from that stage's pool, once per stage, and the player is told what it inherited. Stages live in `bot/config.json`:
 
 ```json
 "bonuses": {

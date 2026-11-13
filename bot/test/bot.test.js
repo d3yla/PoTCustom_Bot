@@ -728,3 +728,46 @@ test('quest role: staff keep their role; a listed lower role is replaced', async
     assert.equal(sent.filter((c) => c.startsWith('promote')).length, promoted, `${start} / ${replaces}`);
   }
 });
+
+test('hatching an existing creature again (same CharacterID) wipes it and re-rolls', async () => {
+  const g = fakeGame();
+  const told = [];
+  let n = 0;
+  const pool = ['MaxHealth', 'MaxStamina', 'SprintingSpeedMultiplier'].map((attribute) => ({ attribute, amount: 1 }));
+  const stages = ['Hatchling', 'Juvenile'].map((name, i) => ({ name, growth: i * 0.25, pick: 1, pool }));
+  const b = new Bonuses({ file: tmpBuffFile(), send: g.send, tell: async (p, t) => told.push(t), random: () => (n++ % 7) / 7, cfg: { stages, unique: true, fresh: { inherits: 1, stages: ['Juvenile'] } } });
+  const join = () => b.onEvent('PlayerJoinNest', { PlayerName: 'Bob', PlayerAlderonId: g.BOB, CharacterID: 'CHAR1', CharacterName: 'Rexy', DinosaurGrowth: 0, ParentName: 'Mum', ParentAlderonId: '111-222-333', ChildAlderonId: g.BOB, InviteType: 'Baby' });
+
+  // Starts life as a fresh spawn with one inherit.
+  g.growth = 0.26;
+  await b.onEvent(...g.event('PlayerRespawn'));
+  const c = b.current(g.BOB).c;
+  assert.deepEqual(c.stages, ['Juvenile']);
+  const first = { ...c.bonuses };
+  assert.equal(Object.keys(first).length, 1);
+
+  // Hatched from a nest: back to growth 0, same CharacterID.
+  await b.onEvent(...g.event('PlayerLeave'));
+  g.growth = 0; g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await join();
+  await b.sweep();
+  assert.deepEqual(c.stages, ['Hatchling'], 'old stage history is gone, Hatchling rolled');
+  assert.equal(Object.keys(c.bonuses).length, 1);
+  assert.equal(c.freshPlan, null);
+  assert.ok(c.nested);
+  for (const a of ['MaxHealth', 'MaxStamina', 'SprintingSpeedMultiplier']) assert.equal(g.get(a), g.base(a) + (c.bonuses[a] ?? 0), `${a} carries only the new inherit`);
+
+  g.growth = 0.3; g.spawn();
+  await b.sweep();
+  assert.deepEqual(c.stages, ['Hatchling', 'Juvenile'], 'Juvenile rolls again for the new life');
+  assert.equal(c.inherited.length, 2);
+
+  // Hatched a third time: wiped again.
+  g.growth = 0; g.spawn();
+  await join();
+  await b.sweep();
+  assert.deepEqual(c.stages, ['Hatchling']);
+  assert.equal(c.inherited.length, 1);
+  assert.equal(c.log.filter((l) => /hatched again/.test(l.why)).length, 2);
+});

@@ -181,8 +181,8 @@ export class Bonuses {
         c.fresh = true; // a newly spawned dinosaur has the game's own stats
         c.failTold = false;
         const nest = this.state.pendingNest[id];
-        if (nest && !c.nested && this.#isNewborn(growth)) {
-          c.nested = nest;
+        if (nest && this.#isNewborn(growth)) {
+          await this.#rebirth(id, c, nest);
           delete this.state.pendingNest[id];
           this.log(`bonus: ${c.name ?? cid} (${c.player}) is a nested hatchling`);
         }
@@ -210,8 +210,8 @@ export class Bonuses {
     const cid = field(body, 'PlayerAlderonId') === child ? field(body, 'CharacterID') : null;
     if (cid) {
       const c = this.#char(cid, body);
-      c.nested ??= nest;
-      this.log(`bonus: ${c.name ?? cid} (${c.player}) joined ${nest.parent ?? 'a'} nest`);
+      await this.#rebirth(child, c, nest);
+      this.log(`bonus: ${c.name ?? cid} (${c.player}) hatched from ${nest.parent ?? 'a'} nest`);
     } else {
       this.state.pendingNest[child] = nest;
     }
@@ -242,6 +242,19 @@ export class Bonuses {
       const text = (r.message ?? '{child} hatched from your nest! You earned {marks} Marks.').replace('{child}', childName).replace('{marks}', r.marks);
       await this.tell(parentName, text).catch(() => {});
     }
+  }
+
+  // Hatching from a nest starts a creature over. Seen on a live server: the game re-uses
+  // the same CharacterID when an existing creature is hatched again, so "a new hatchling" is
+  // not a new record. Everything the creature had earned is dropped (inherits, stage history,
+  // survival streak) and it begins again as a nested hatchling with fresh rolls.
+  async #rebirth(id, c, nest) {
+    for (const [attr, on] of Object.entries(c.on ?? {})) {
+      const now = await this.read(id, attr).catch(() => null);
+      if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`).catch(() => {});
+    }
+    if (c.stages.length || Object.keys(c.bonuses).length) c.log.push({ at: new Date().toISOString(), why: 'hatched again, previous inherits dropped', had: { ...c.bonuses } });
+    Object.assign(c, { bonuses: {}, on: {}, stages: [], inherited: [], life: {}, aliveMs: 0, survivedCount: 0, freshPlan: null, nested: nest });
   }
 
   // ---- stages and applying --------------------------------------------------------
