@@ -242,6 +242,10 @@ export class Bonuses {
     if (!cur?.c) return;
     const { c } = cur;
     this.#planFresh(c, growth);
+    // A fresh spawn dealt no inherits is told so, once.
+    if (c.freshPlan && !c.freshPlan.length && !c.nested && !c.noneTold && this.cfg.fresh?.noneText && c.player) {
+      try { await this.tell(c.player, this.cfg.fresh.noneText); c.noneTold = true; this.save(); } catch {}
+    }
     if ((c.nested || c.freshPlan?.length) && Number.isFinite(growth)) {
       for (const stage of this.cfg.stages) {
         if (growth + 1e-6 < stage.growth || c.stages.includes(stage.name)) continue;

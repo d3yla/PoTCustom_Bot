@@ -500,3 +500,19 @@ test('fresh spawns: fresh.min gives a random 0-3, fresh.stages keeps Hatchling o
   }
   assert.deepEqual([...counts].sort(), [0, 1, 2, 3]);
 });
+
+test('a fresh spawn dealt 0 inherits is told once', async () => {
+  const stages = [{ name: 'Juvenile', growth: 0.25, pick: 1, pool: [{ attribute: 'MaxHealth', amount: 1 }] }];
+  for (const [roll, expected] of [[0, ['Your creature received no spawn inherits.']], [0.99, []]]) {
+    const g = fakeGame();
+    g.growth = 0.26;
+    const told = [];
+    const b = new Bonuses({ file: tmpBuffFile(), send: g.send, random: () => roll, tell: async (p, t) => { if (!/inherited/.test(t)) told.push(t); }, cfg: { stages, fresh: { inherits: 1, min: 0, noneText: 'Your creature received no spawn inherits.' } } });
+    await b.onEvent(...g.event('PlayerRespawn'));
+    await b.sweep();
+    await b.onEvent(...g.event('PlayerLeave'));
+    g.spawn();
+    await b.onEvent(...g.event('PlayerRespawn'));
+    assert.deepEqual(told, expected);
+  }
+});

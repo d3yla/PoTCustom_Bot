@@ -128,7 +128,8 @@
         "Adolescent",
         "Sub Adult",
         "Adult"
-      ]
+      ],
+      "noneText": "Your creature received no spawn inherits."
     }
   },
   "commands": {
