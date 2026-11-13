@@ -82,12 +82,12 @@ export function rollStage(stage, random = Math.random) {
 
 export class Bonuses {
   /**
-   * cfg: { stages, labels, caps, reapply: 'spawn' | 'change', adoption: boolean }
+   * cfg: { stages, labels, caps, reapply: 'spawn' | 'change', adoption, unique, maxInherits }
    * tell(playerName, text): send the player a message (optional).
    */
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random }) {
     Object.assign(this, { file, send, log, tell, random });
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, unique: false, maxInherits: null, ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -213,7 +213,14 @@ export class Bonuses {
     if (c.nested && Number.isFinite(growth)) {
       for (const stage of this.cfg.stages) {
         if (growth + 1e-6 < stage.growth || c.stages.includes(stage.name)) continue;
-        const picks = rollStage(stage, this.random).map((p) => ({ ...p, amount: this.#grant(c, p.attribute, p.amount) })).filter((p) => p.amount);
+        // unique: never roll a stat this creature has already inherited.
+        // maxInherits: stop rolling once the creature has that many inherits.
+        const had = (c.inherited ??= []);
+        const pool = (stage.pool ?? []).filter((o) => !this.cfg.unique || !had.includes(o.attribute));
+        const room = this.cfg.maxInherits == null ? Infinity : Math.max(0, this.cfg.maxInherits - had.length);
+        const want = Math.min(stage.pick === 'all' ? pool.length : (stage.pick ?? 1), room);
+        const picks = rollStage({ pool, pick: want }, this.random).map((p) => ({ ...p, amount: this.#grant(c, p.attribute, p.amount) })).filter((p) => p.amount);
+        had.push(...picks.map((p) => p.attribute));
         c.stages.push(stage.name);
         c.log.push({ at: new Date().toISOString(), why: stage.name, picks });
         this.save();
@@ -323,7 +330,7 @@ export class Bonuses {
           const now = await this.read(id, attr).catch(() => null);
           if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`);
         }
-        Object.assign(c, { bonuses: {}, on: {}, stages: [], nested: undefined });
+        Object.assign(c, { bonuses: {}, on: {}, stages: [], inherited: [], nested: undefined });
         c.log.push({ at: new Date().toISOString(), why: `cleared by ${by}` });
         this.save();
         return `Cleared all bonuses on ${c.name}.`;

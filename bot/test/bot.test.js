@@ -320,3 +320,20 @@ test('a ModAttr that does nothing is not recorded as applied', async () => {
   assert.match(await b.admin(['MaxHealth', '25', 'Bob']), /didn't apply yet/);
   assert.equal(b.current(g.BOB).c.on.MaxHealth, undefined);
 });
+
+test('unique + maxInherits: no stat twice, and never more than the limit', async () => {
+  const pool = ['MaxHealth', 'MaxStamina', 'SprintingSpeedMultiplier'].map((attribute) => ({ attribute, amount: 1 }));
+  const stages = [0, 0.25, 0.5, 0.75, 1].map((growth, i) => ({ name: `S${i}`, growth, pick: 1, pool }));
+  for (const [maxInherits, expected] of [[6, 3], [2, 2]]) {
+    const g = fakeGame();
+    g.growth = 1;
+    const b = new Bonuses({ file: tmpBuffFile(), send: g.send, cfg: { stages, unique: true, maxInherits } });
+    await b.onEvent(...g.event('PlayerRespawn'));
+    await b.admin(['nest', 'Bob']);
+    const { c } = b.current(g.BOB);
+    assert.equal(c.stages.length, 5, 'every stage is marked reached even when nothing is left to give');
+    assert.equal(c.inherited.length, expected);
+    assert.equal(new Set(c.inherited).size, expected);
+    assert.ok(Object.values(c.bonuses).every((n) => n === 1));
+  }
+});

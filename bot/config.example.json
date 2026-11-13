@@ -96,7 +96,9 @@
           }
         ]
       }
-    ]
+    ],
+    "unique": true,
+    "maxInherits": 6
   },
   "commands": {
     "heal": {
