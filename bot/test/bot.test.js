@@ -387,3 +387,28 @@ test('player is told once per spawn when bonuses cannot be re-applied', async ()
   assert.equal(g.get('MaxHealth'), 125);
   assert.equal(told.length, 1);
 });
+
+test('nest owner gets marks when a player hatches from their nest, not for adoption or repeats', async () => {
+  const g = fakeGame();
+  const sent = [];
+  const told = [];
+  const send = async (cmd) => { sent.push(cmd); return cmd.startsWith('addmarks 999') ? "No player with the username '999-999-999'." : cmd.startsWith('addmarks') ? 'Marks added.' : g.send(cmd); };
+  const b = new Bonuses({ file: tmpBuffFile(), send, tell: async (p, t) => told.push([p, t]), cfg: { nestReward: { marks: 100, pairCooldownHours: 24 } } });
+  const join = (extra = {}) => b.onEvent('PlayerJoinNest', { PlayerName: 'Bob', PlayerAlderonId: g.BOB, CharacterID: 'CHAR1', ParentName: 'Mum', ParentAlderonId: '111-222-333', ChildName: 'Bob', ChildAlderonId: g.BOB, InviteType: 'Baby', ...extra });
+  const marks = () => sent.filter((c) => c.startsWith('addmarks'));
+
+  await join();
+  assert.deepEqual(marks(), ['addmarks 111-222-333 100']);
+  assert.deepEqual(told, [['Mum', 'Bob hatched from your nest! You earned 100 Marks.']]);
+  assert.ok(b.state.characters.CHAR1.nested, 'the child is still marked as nested');
+
+  await join(); // same pair again inside the cooldown
+  assert.equal(marks().length, 1);
+  await join({ ChildName: 'Al', ChildAlderonId: '222-333-444', PlayerAlderonId: '222-333-444', CharacterID: 'CHAR2' }); // a different child pays
+  assert.equal(marks().length, 2);
+  await join({ ChildAlderonId: '333-444-555', PlayerAlderonId: '333-444-555', InviteType: 'Adoption' });
+  assert.equal(marks().length, 2, 'adoption does not pay');
+  await join({ ParentAlderonId: '999-999-999', ChildAlderonId: '444-555-666', PlayerAlderonId: '444-555-666' }); // parent not reachable
+  assert.equal(told.length, 2, 'no thank-you message when the marks did not go through');
+  assert.equal(b.state.nestRewards['999-999-999|444-555-666'], undefined);
+});

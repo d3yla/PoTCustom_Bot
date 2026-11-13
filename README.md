@@ -101,6 +101,8 @@ A stat changed with `ModAttr` is lost when a player goes back to character selec
 
 `failMessage` is sent to a player, once per spawn, if their bonuses could not be put back (RCON down, or a stat the bot could not read or change). The bot keeps retrying on every check either way.
 
+**Marks for the nest owner.** `"nestReward": { "marks": 100, "adoption": false, "pairCooldownHours": 24 }` gives the parent marks (`AddMarks`) each time a player joins their nest. `adoption` says whether adopted players count, and `pairCooldownHours` stops the same parent and child repeating it for marks.
+
 **Chat.** Anyone: `.inherit` shows what their current creature has. Admins: `.bonus <stat> <amount> <player>`, `.bonus show <player>`, `.bonus nest <player>` (mark as nested by hand), `.bonus clear <player>`.
 
 **Rules for stats.** Only use stats that hold still, such as `MaxHealth`, `MaxStamina`, rates and multipliers. A stat that moves during play (`Health`, `Stamina`) can't be tracked. Test a new stat with `.bonus` on one creature before putting it in a pool. If a stat changes for a reason the bot can't explain (not a spawn), it leaves that stat alone and logs it; set `"reapply": "change"` only if the game is known to drop bonuses on growth.

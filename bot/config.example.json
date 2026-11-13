@@ -113,7 +113,12 @@
     ],
     "unique": true,
     "maxInherits": 6,
-    "failMessage": "Failed to reapply stats at this time."
+    "failMessage": "Failed to reapply stats at this time.",
+    "nestReward": {
+      "marks": 100,
+      "adoption": false,
+      "pairCooldownHours": 24
+    }
   },
   "commands": {
     "heal": {

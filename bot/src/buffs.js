@@ -87,7 +87,7 @@ export class Bonuses {
    */
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random }) {
     Object.assign(this, { file, send, log, tell, random });
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, unique: false, maxInherits: null, failMessage: null, ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -183,11 +183,12 @@ export class Bonuses {
     return !Number.isFinite(growth) || growth < next;
   }
 
-  #joinedNest(body) {
+  async #joinedNest(body) {
     const type = field(body, 'InviteType') ?? 'Baby';
-    if (!this.cfg.adoption && /adopt/i.test(type)) return;
     const child = field(body, 'ChildAlderonId') ?? field(body, 'PlayerAlderonId');
     if (!isId(child)) return;
+    await this.#rewardParent(body, type, child).catch((e) => this.log(`nest: parent reward failed: ${e.message}`));
+    if (!this.cfg.adoption && /adopt/i.test(type)) return;
     const nest = { at: new Date().toISOString(), type, parent: field(body, 'ParentName'), parentId: field(body, 'ParentAlderonId') };
     // If the webhook is about the child's own creature we know which one it is; otherwise
     // wait for that player's next hatchling to spawn.
@@ -200,6 +201,32 @@ export class Bonuses {
       this.state.pendingNest[child] = nest;
     }
     this.save();
+  }
+
+  // Marks for the nest owner each time a player joins their nest (config: nestReward).
+  // pairCooldownHours stops two players farming it by re-nesting the same child.
+  async #rewardParent(body, type, child) {
+    const r = this.cfg.nestReward;
+    const parent = field(body, 'ParentAlderonId') ?? field(body, 'InviterPlayerAlderonId');
+    if (!r?.marks || !isId(parent) || parent === child) return;
+    if (!r.adoption && /adopt/i.test(type)) return;
+    const paid = (this.state.nestRewards ??= {});
+    const key = `${parent}|${child}`;
+    const waitMs = (r.pairCooldownHours ?? 0) * 3600e3;
+    if (paid[key] && Date.now() - Date.parse(paid[key]) < waitMs) {
+      return this.log(`nest: no marks for ${parent}, ${child} already hatched from their nest recently`);
+    }
+    const reply = String(await this.send(`addmarks ${parent} ${r.marks}`));
+    if (/no player|incorrect|not exist/i.test(reply)) return this.log(`nest: could not give marks to ${parent}: ${reply.trim()}`);
+    paid[key] = new Date().toISOString();
+    this.save();
+    const parentName = field(body, 'ParentName') ?? field(body, 'InviterPlayerName');
+    const childName = field(body, 'ChildName') ?? field(body, 'BabyPlayerName') ?? 'A player';
+    this.log(`nest: ${parentName ?? parent} got ${r.marks} marks, ${childName} joined their nest (${type})`);
+    if (parentName && r.message !== false) {
+      const text = (r.message ?? '{child} hatched from your nest! You earned {marks} Marks.').replace('{child}', childName).replace('{marks}', r.marks);
+      await this.tell(parentName, text).catch(() => {});
+    }
   }
 
   // ---- stages and applying --------------------------------------------------------
