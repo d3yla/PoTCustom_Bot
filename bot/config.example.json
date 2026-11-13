@@ -143,9 +143,10 @@
       "firstHours": 1,
       "everyHours": 1,
       "attribute": "DamageMultiplier",
-      "amount": 0.02,
+      "amount": 0.01,
       "text": "Ability damage is now +{total}%.",
-      "textScale": 100
+      "textScale": 100,
+      "maxBonus": 0.05
     }
   },
   "commands": {

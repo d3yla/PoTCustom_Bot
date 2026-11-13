@@ -581,7 +581,7 @@ test('survival: marks at 10h then every 5h, role once, clock resets on death, ga
   await play(0.2);
   assert.equal(paid(), 1);
   assert.deepEqual(sent.filter((c) => c.startsWith('promote')), ['promote 123-456-789 Survivalist']);
-  assert.equal(told.at(-1), 'Rexy has survived 10 hours! You earned 1000 Marks. You are now a Survivalist!');
+  assert.deepEqual(told.slice(-2), ['Rexy has survived 10 hours! You earned 1000 Marks.', 'Rexy has survived 10 hours! You are now a Survivalist!']);
 
   await play(10); // 15h and 20h
   assert.equal(paid(), 3);
@@ -644,7 +644,7 @@ test('survival: hourly damage bonus for this life only, on top of permanent bonu
   assert.equal(told.at(-1), 'Rexy has survived 1 hour! Damage is now +2%.');
   await play(2);
   assert.equal(dmg(), 1.06);
-  assert.equal(told.at(-1), 'Rexy has survived 3 hours! Damage is now +6%. You are now a Survivalist!');
+  assert.deepEqual(told.slice(-2), ['Rexy has survived 3 hours! Damage is now +6%.', 'Rexy has survived 3 hours! You are now a Survivalist!']);
   assert.match(b.survival(g.BOB), /Survival bonus - Damage 0\.06\. Next reward at 4h\./);
 
   // Relog: the life bonus comes back with the permanent one.
@@ -663,4 +663,27 @@ test('survival: hourly damage bonus for this life only, on top of permanent bonu
   assert.equal(g.get('MaxHealth'), 125);
   await play(1.01);
   assert.equal(dmg(), 1.02);
+});
+
+test('survival: maxBonus caps the stat, the role still arrives later', async () => {
+  const g = fakeGame();
+  const base = g.base; g.base = (a) => (a === 'DamageMultiplier' ? 1 : base(a));
+  let role = 'None';
+  const told = [];
+  const send = async (cmd) => { if (cmd.startsWith('promote')) { role = 'Survivalist'; return 'ok'; } return (await g.send(cmd)).replace('Role: None', `Role: ${role}`); };
+  let t = 0;
+  const cfg = { survival: { role: 'Survivalist', roleHours: 10, firstHours: 1, everyHours: 1, attribute: 'DamageMultiplier', amount: 0.01, maxBonus: 0.05, text: 'Ability damage is now +{total}%.', textScale: 100 } };
+  const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, tell: async (p, x) => told.push(x), cfg });
+  const play = async (hours) => { for (let i = 0; i < hours * 120; i++) { t += 30000; await b.sweep(); } };
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.sweep();
+  await play(8);
+  assert.equal(Math.round(g.get('DamageMultiplier') * 100), 105);
+  assert.equal(told.length, 5);
+  assert.equal(told.at(-1), 'Rexy has survived 5 hours! Ability damage is now +5%.');
+  assert.match(b.survival(g.BOB), /Survival bonus is at its maximum\./);
+  await play(2.1);
+  assert.equal(told.at(-1), 'Rexy has survived 10 hours! You are now a Survivalist!');
+  assert.equal(told.length, 6);
+  assert.equal(Math.round(g.get('DamageMultiplier') * 100), 105);
 });

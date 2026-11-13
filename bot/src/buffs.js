@@ -420,29 +420,37 @@ export class Bonuses {
     for (;;) {
       const hours = sv.firstHours + (c.survivedCount ?? 0) * sv.everyHours;
       if (c.aliveMs < hours * 3600e3 || (sv.maxHours != null && hours > sv.maxHours)) break;
+      // maxBonus: the most of the stat a creature can hold from surviving. Once it is there
+      // (and no marks are being paid) there is nothing more to give.
+      const capped = sv.maxBonus != null && (c.life?.[sv.attribute] ?? 0) >= sv.maxBonus - 1e-9;
+      if (capped && !sv.marks) break;
       const parts = [];
       if (sv.marks) {
         const reply = String(await this.send(`addmarks ${p.id} ${sv.marks}`));
         if (/no player|incorrect|not exist/i.test(reply)) { this.log(`survival: could not pay ${p.name}: ${reply.trim()}`); break; }
         parts.push(`You earned ${sv.marks} Marks.`);
       }
-      if (sv.attribute && sv.amount) {
+      if (sv.attribute && sv.amount && !capped) {
         const life = (c.life ??= {});
-        life[sv.attribute] = round((life[sv.attribute] ?? 0) + sv.amount);
+        life[sv.attribute] = round(Math.min((life[sv.attribute] ?? 0) + sv.amount, sv.maxBonus ?? Infinity));
         parts.push(sv.text ? sv.text.replace('{total}', round(life[sv.attribute] * (sv.textScale ?? 1))) : `${this.label(sv.attribute)} +${sv.amount}, now +${life[sv.attribute]}.`);
         earned = true;
       }
       c.survivedCount = (c.survivedCount ?? 0) + 1;
       this.save();
-      if (sv.role && hours >= (sv.roleHours ?? sv.firstHours) && p.role !== sv.role && (p.role === 'None' || p.role === '')) {
-        const r = String(await this.send(`promote ${p.id} ${sv.role}`));
-        if (/no player|incorrect|not exist|invalid/i.test(r)) this.log(`survival: could not promote ${p.name} to ${sv.role}: ${r.trim()}`);
-        else { parts.push(`You are now a ${sv.role}!`); p.role = sv.role; }
-      }
       this.log(`survival: ${c.name} (${p.name}) reached ${hours}h. ${parts.join(' ')}`);
       await this.tell(p.name, `${c.name} has survived ${hours} ${hours === 1 ? 'hour' : 'hours'}! ${parts.join(' ')}`).catch(() => {});
     }
     if (earned && await this.#apply(p.id, c)) await this.#applyFailed(c);
+    // The role has its own clock, separate from the stat rewards.
+    const roleAt = sv.roleHours ?? sv.firstHours;
+    if (sv.role && c.aliveMs >= roleAt * 3600e3 && p.role !== sv.role && (p.role === 'None' || p.role === '')) {
+      const r = String(await this.send(`promote ${p.id} ${sv.role}`));
+      if (/no player|incorrect|not exist|invalid/i.test(r)) return this.#warn(`promote|${p.id}`, `survival: could not promote ${p.name} to ${sv.role}: ${r.trim()}`);
+      p.role = sv.role;
+      this.log(`survival: ${p.name} promoted to ${sv.role} (${c.name}, ${roleAt}h)`);
+      await this.tell(p.name, `${c.name} has survived ${roleAt} hours! You are now a ${sv.role}!`).catch(() => {});
+    }
   }
 
   /** `.survival`: how long the caller's creature has lasted and when the next reward is. */
@@ -452,7 +460,8 @@ export class Bonuses {
     if (!sv) return 'Survival rewards are switched off.';
     if (!c) return 'Spawn in first, then try again.';
     const next = sv.firstHours + (c.survivedCount ?? 0) * sv.everyHours;
-    const more = sv.maxHours != null && next > sv.maxHours ? 'No more rewards for this life.' : `Next reward at ${next}h.`;
+    const capped = sv.maxBonus != null && !sv.marks && (c.life?.[sv.attribute] ?? 0) >= sv.maxBonus - 1e-9;
+    const more = capped ? 'Survival bonus is at its maximum.' : sv.maxHours != null && next > sv.maxHours ? 'No more rewards for this life.' : `Next reward at ${next}h.`;
     const life = this.describe(c.life ?? {});
     return `${c.name} has survived ${fmtHours(c.aliveMs ?? 0)}. ${life ? `Survival bonus - ${life}. ` : ''}${more}`;
   }
