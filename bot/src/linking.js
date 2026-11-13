@@ -32,8 +32,9 @@ export class Linking {
    * cfg: { mode, graceMinutes, codeMinutes, kickReason, exemptRoles, admins, warnAtSeconds }
    * isMember(discordId): resolves true/false, or null if Discord could not be asked.
    */
-  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, isMember = async () => null, now = Date.now, random = crypto.randomInt }) {
-    Object.assign(this, { file, send, log, tell, isMember, now, random });
+  // onLink(alderonId, link) / onUnlink(alderonId, link): hooks for giving and taking the Discord role.
+  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, isMember = async () => null, onLink = async () => {}, onUnlink = async () => {}, now = Date.now, random = crypto.randomInt }) {
+    Object.assign(this, { file, send, log, tell, isMember, onLink, onUnlink, now, random });
     this.cfg = {
       mode: 'off', graceMinutes: 5, codeMinutes: 10, kickReason: 'Must link AlderonID to play on Carnage server.',
       exemptRoles: [], admins: [], warnAtSeconds: [60], command: 'link', ...cfg,
@@ -96,6 +97,7 @@ export class Linking {
     this.save();
     this.seen.delete(entry.alderonId);
     this.log(`link: ${entry.name} (${entry.alderonId}) linked to Discord ${discordName ?? discordId}`);
+    Promise.resolve(this.onLink(entry.alderonId, this.state.links[entry.alderonId])).catch((e) => this.log(`link: role step failed: ${e.message}`));
     // Not awaited: Discord wants its answer within 3 seconds and RCON can be slower than that.
     if (entry.name) this.tell(entry.name, 'Your AlderonID is now linked. Welcome to Carnage!').catch(() => {});
     return { ok: true, message: `Linked! AlderonID ${entry.alderonId} (${entry.name}) is now tied to your Discord account.` };
@@ -110,6 +112,7 @@ export class Linking {
     delete this.state.links[id];
     this.save();
     this.log(`link: ${was.name} (${id}) unlinked from Discord ${was.discordName ?? was.discordId} (${why})`);
+    Promise.resolve(this.onUnlink(id, was)).catch(() => {});
     return id;
   }
 
@@ -131,7 +134,7 @@ export class Linking {
       if (link) {
         // Once per visit, make sure a linked player is still in the Discord server.
         if (!s.checked) {
-          const member = await this.isMember(link.discordId).catch(() => null);
+          const member = await this.isMember(link.discordId, link).catch(() => null);
           if (member === false) {
             this.unlink(p.id, 'left the Discord server');
             await this.tell(p.name, `You left our Discord, so your AlderonID was unlinked. Rejoin and type .${this.cfg.command} to link again.`).catch(() => {});

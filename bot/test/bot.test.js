@@ -937,3 +937,17 @@ test('linking: leaving the Discord server unlinks; staff and bot admins are exem
   assert.ok(w5.link.linked(BOBP.id));
   assert.equal(w5.kicks().length, 0);
 });
+
+test('linking: onLink / onUnlink hooks fire, and isMember is given the link record', async () => {
+  const calls = [];
+  const w = linkWorld();
+  w.link.onLink = async (id, link) => { calls.push(['link', id, link.discordId]); link.roleGiven = true; };
+  w.link.onUnlink = async (id, link) => calls.push(['unlink', id, link.roleGiven]);
+  w.link.isMember = async (discordId, link) => { calls.push(['check', discordId, link.roleGiven]); return false; };
+  w.online = [BOBP];
+  await w.link.redeem(w.code(BOBP.id, 'Bob'), 'D1', 'bob#1');
+  await new Promise((r) => setImmediate(r));
+  await w.link.sweep();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls, [['link', BOBP.id, 'D1'], ['check', 'D1', true], ['unlink', BOBP.id, true]]);
+});

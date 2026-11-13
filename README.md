@@ -151,10 +151,12 @@ Players can be required to link their AlderonId to a Discord account before they
   "graceMinutes": 5,
   "kickReason": "Must link AlderonID to play on Carnage server.",
   "exemptRoles": ["Server Owner", "Senior Moderator", "Moderator", "Trial Moderator"],
-  "discord": { "token": "<bot token>", "guildId": "<Discord server id>" }
+  "discord": { "token": "<bot token>", "guildId": "<Discord server id>", "linkedRoleId": "<role id>" }
 }
 ```
 
 `mode` is `off`, `warn` (messages and "WOULD KICK" log lines, nobody is kicked) or `enforce`. Players with an exempt role and the bot's `admins` are never kicked. Links are stored in `bot/links.json`.
+
+Set `linking.discord.linkedRoleId` to give that Discord role to everyone who links. For this the bot needs the **Manage Roles** permission and its own role must sit above the linked role in the server's role list. Discord removes roles when someone leaves, so a linked player who turns up without the role has left and rejoined: they are unlinked and must link again. `.unlink` / `/unlink` take the role away.
 
 The Discord side needs its own bot application (Developer Portal), invited to the server with the `bot` and `applications.commands` scopes. It needs no privileged intents and no channel permissions: it only answers the `/link` and `/unlink` slash commands, and replies are visible only to the person who ran them. `/unlink` is hidden from non-admins by default; grant it to staff in Server Settings > Integrations. In game, admins can use `.unlink <player>`. The token can also be supplied as the `POT_DISCORD_TOKEN` environment variable.

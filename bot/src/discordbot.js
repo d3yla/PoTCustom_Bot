@@ -72,6 +72,20 @@ export class DiscordBot extends EventEmitter {
     return this.api('POST', `/interactions/${interaction.id}/${interaction.token}/callback`, { type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } });
   }
 
+  /** The member's role ids, false if they are not in the server, null if Discord could not be asked. */
+  async memberRoles(userId) {
+    const r = await this.api('GET', `/guilds/${this.guildId}/members/${userId}`).catch(() => null);
+    if (r?.status === 200) return r.json.roles ?? [];
+    if (r?.status === 404) return false;
+    return null;
+  }
+
+  /** Give or take a role. Needs Manage Roles, and the bot's own role must sit above the target role. */
+  async setRole(userId, roleId, on = true) {
+    const r = await this.api(on ? 'PUT' : 'DELETE', `/guilds/${this.guildId}/members/${userId}/roles/${roleId}`).catch(() => null);
+    return { ok: !!r?.ok, status: r?.status ?? 0, why: r?.json?.message };
+  }
+
   /** true / false, or null when Discord could not be asked. */
   async isMember(userId) {
     const r = await this.api('GET', `/guilds/${this.guildId}/members/${userId}`).catch(() => null);

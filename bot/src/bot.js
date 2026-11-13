@@ -157,9 +157,30 @@ if (sniff) {
   let linking = null;
   if (lc.mode !== 'off' || lc.discord?.token) {
     let discord = null;
+    const roleId = lc.discord?.linkedRoleId;
+    // Give the "linked" role. Remembered on the link so a later missing role can be told
+    // apart from a role we never managed to give.
+    const giveRole = async (alderonId, link) => {
+      if (!discord || !roleId) return;
+      const r = await discord.setRole(link.discordId, roleId, true);
+      if (r.ok) { link.roleGiven = true; linking.save(); log(`link: gave the linked role to ${link.discordName ?? link.discordId}`); }
+      else log(`link: COULD NOT give the linked role to ${link.discordName ?? link.discordId} (${r.status} ${r.why ?? ''}). The bot needs Manage Roles and its role must be above the linked role.`);
+    };
     linking = new Linking({
       file: lc.file, send, log, tell, cfg: { ...lc, admins: cfg.admins },
-      isMember: (id) => (discord ? discord.isMember(id) : Promise.resolve(null)),
+      // Still linked only if they are in the server. If we gave them the role and it is gone,
+      // they left and came back (Discord drops roles on leave), so they must link again.
+      isMember: async (id, link) => {
+        if (!discord) return null;
+        const roles = await discord.memberRoles(id);
+        if (roles === null) return null;
+        if (roles === false) return false;
+        if (roleId && link?.roleGiven && !roles.includes(roleId)) return false;
+        if (roleId && !link?.roleGiven) await giveRole(null, link);
+        return true;
+      },
+      onLink: giveRole,
+      onUnlink: async (alderonId, link) => { if (discord && roleId && link.roleGiven) await discord.setRole(link.discordId, roleId, false); },
     });
     if (lc.discord?.token && lc.discord?.guildId) {
       const d = new DiscordBot({ token: lc.discord.token, guildId: lc.discord.guildId, commands: LINK_COMMANDS, log });
@@ -171,7 +192,11 @@ if (sniff) {
           else if (i.data?.name === 'unlink') await d.reply(i, linking.unlink(arg, `Discord staff ${user.username}`) ? `Unlinked ${arg}.` : `No link found for ${arg}.`);
         } catch (e) { log(`discord: command failed: ${e.message}`); }
       });
-      d.start().then(() => { discord = d; }).catch((e) => log(`discord: NOT CONNECTED: ${e.message}`));
+      d.start().then(async () => {
+        discord = d;
+        // People who linked before the role existed (or while it could not be given).
+        for (const [id, link] of Object.entries(linking.state.links)) if (roleId && !link.roleGiven) await giveRole(id, link);
+      }).catch((e) => log(`discord: NOT CONNECTED: ${e.message}`));
     } else if (lc.mode !== 'off') {
       log('link: no Discord bot token/guildId set, so nobody can complete a link yet');
     }
