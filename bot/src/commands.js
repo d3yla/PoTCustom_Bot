@@ -23,6 +23,12 @@ export function sanitize(s, max = 64) {
   return String(s).replace(/[^\p{L}\p{N} _.\-#]/gu, '').slice(0, max).trim();
 }
 
+// For messages the bot writes itself (which may include a creature's name): the same idea
+// as sanitize, but keeps ordinary punctuation so "Better luck next time!" survives.
+export function safeText(s, max = 200) {
+  return String(s).replace(/[^\p{L}\p{N} _.\-#!?,:+%()]/gu, '').slice(0, max).trim();
+}
+
 /** Fill {player}, {args}, {arg1}.. {argN} placeholders. */
 export function render(template, vars) {
   return template.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));

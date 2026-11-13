@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Rcon, encodePacket, decodePackets } from '../src/rcon.js';
-import { CommandRouter, parseChatLine, sanitize } from '../src/commands.js';
+import { CommandRouter, parseChatLine, sanitize, safeText } from '../src/commands.js';
 import { LogTail } from '../src/logtail.js';
 
 // --- Fake Source RCON server --------------------------------------------------
@@ -339,7 +339,7 @@ test('unique + maxInherits: no stat twice, and never more than the limit', async
 });
 
 test('a stage with a chance only pays out when the roll is lucky', async () => {
-  const stages = [{ name: 'Lucky', growth: 0, chance: 0.25, text: 'got a lucky extra inherit', pool: [{ attribute: 'MaxHealth', amount: 7 }] }];
+  const stages = [{ name: 'Lucky', growth: 0, chance: 0.25, text: 'got a lucky extra inherit', failText: 'Reroll luck failed! Better luck next time!', pool: [{ attribute: 'MaxHealth', amount: 7 }] }];
   for (const [roll, expected] of [[0.1, 107], [0.9, 100]]) {
     const g = fakeGame();
     const told = [];
@@ -348,9 +348,15 @@ test('a stage with a chance only pays out when the roll is lucky', async () => {
     await b.admin(['nest', 'Bob']);
     assert.equal(g.get('MaxHealth'), expected);
     assert.deepEqual(b.current(g.BOB).c.stages, ['Lucky'], 'the chance is rolled once, never again');
-    assert.equal(told.length, expected === 107 ? 1 : 0);
-    if (told.length) assert.match(told[0], /Rexy got a lucky extra inherit - MaxHealth 7/);
+    assert.equal(told.length, 1);
+    assert.match(told[0], expected === 107 ? /Rexy got a lucky extra inherit - MaxHealth 7/ : /^Reroll luck failed! Better luck next time!$/);
     await b.sweep();
     assert.equal(g.get('MaxHealth'), expected);
   }
+});
+
+test('safeText keeps punctuation but still blocks command injection', () => {
+  assert.equal(safeText('Reroll luck failed! Better luck next time!'), 'Reroll luck failed! Better luck next time!');
+  assert.equal(safeText('Rexy inherited - Max Health +50 (10%)'), 'Rexy inherited - Max Health +50 (10%)');
+  assert.equal(safeText('hi"; ban Bob\n/kick `x` | $y'), 'hi ban Bobkick x  y');
 });

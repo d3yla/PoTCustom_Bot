@@ -228,6 +228,7 @@ export class Bonuses {
         this.save();
         const got = this.describe(Object.fromEntries(picks.map((p) => [p.attribute, p.amount])));
         this.log(`bonus: ${c.name} (${c.player}) reached ${stage.name}: ${got || 'nothing'}`);
+        if (!lucky && stage.failText && c.player) await this.tell(c.player, stage.failText).catch(() => {});
         if (got && c.player) await this.tell(c.player, `${c.name} ${stage.text ?? `reached ${stage.name} and inherited`} - ${got}`).catch(() => {});
       }
     }

@@ -107,7 +107,8 @@
             "attribute": "MaxHealth",
             "amount": 100
           }
-        ]
+        ],
+        "failText": "Reroll luck failed! Better luck next time!"
       }
     ],
     "unique": true,

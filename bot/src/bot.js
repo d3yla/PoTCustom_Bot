@@ -9,7 +9,7 @@ import { Rcon } from './rcon.js';
 import { LogTail } from './logtail.js';
 import { WebhookServer } from './webhook.js';
 import { loadConfig } from './config.js';
-import { CommandRouter, parseChatLine, parseCommand, render, sanitize } from './commands.js';
+import { CommandRouter, parseChatLine, parseCommand, render, safeText, sanitize } from './commands.js';
 import { Bonuses } from './buffs.js';
 
 const cfg = loadConfig();
@@ -107,7 +107,7 @@ if (sniff) {
   // ---- permanent per-creature stat bonuses and nest inherits (see buffs.js) ---------
   const bc = cfg.bonuses;
   const tell = (player, text) => cfg.replyCommand
-    ? send(render(cfg.replyCommand, { player: sanitize(player), text: sanitize(text, 200) }))
+    ? send(render(cfg.replyCommand, { player: sanitize(player), text: safeText(text) }))
     : Promise.resolve();
   const bonuses = bc.enabled === false ? null : new Bonuses({ file: bc.file, send, log, tell, cfg: bc });
   if (bonuses) {
