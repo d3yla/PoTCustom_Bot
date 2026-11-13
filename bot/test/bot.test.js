@@ -771,3 +771,51 @@ test('hatching an existing creature again (same CharacterID) wipes it and re-rol
   assert.equal(c.inherited.length, 1);
   assert.equal(c.log.filter((l) => /hatched again/.test(l.why)).length, 2);
 });
+
+import { DiscordLog, describeEvent } from '../src/discordlog.js';
+
+test('discord log: batches lines, disables mentions, backs off on 429, survives errors', async () => {
+  const posts = [];
+  let mode = 'ok';
+  const fetchFn = async (url, opts) => {
+    if (mode === 'throw') throw new Error('network down');
+    if (mode === '429') return { status: 429, ok: false, json: async () => ({ retry_after: 2 }) };
+    posts.push(JSON.parse(opts.body));
+    return { status: 204, ok: true };
+  };
+  const errors = [];
+  const d = new DiscordLog({ url: 'https://example.invalid/hook', username: 'Carnagebot', fetchFn, onError: (e) => errors.push(e.message) });
+  d.push('one @everyone `tick`'); d.push('two');
+  await d.flush(1000);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].content, "```\none @everyone 'tick'\ntwo\n```");
+  assert.deepEqual(posts[0].allowed_mentions, { parse: [] });
+  assert.equal(posts[0].username, 'Carnagebot');
+
+  for (let i = 0; i < 100; i++) d.push('x'.repeat(100));
+  await d.flush(2000);
+  assert.ok(posts[1].content.length <= 2000);
+  assert.ok(d.queue.length > 0 && d.queue.length < 100, 'the rest waits for the next flush');
+
+  mode = '429';
+  const left = d.queue.length;
+  await d.flush(3000);
+  assert.equal(d.queue.length, left);
+  mode = 'ok';
+  await d.flush(4000);
+  assert.equal(d.queue.length, left, 'still backing off');
+  await d.flush(5001);
+  assert.ok(d.queue.length < left);
+
+  mode = 'throw';
+  await d.flush(10000);
+  assert.deepEqual(errors, ['network down']);
+});
+
+test('describeEvent gives one readable line per game event', () => {
+  assert.equal(describeEvent('PlayerRespawn', { PlayerName: 'DayDay', CharacterName: 'ree', DinosaurType: 'Leviathan', DinosaurGrowth: 1 }), 'spawn: DayDay as ree (Leviathan, growth 1.00)');
+  assert.equal(describeEvent('PlayerLeave', { PlayerName: 'DayDay', CharacterName: 'ree', FromDeath: true }), 'death: DayDay as ree');
+  assert.equal(describeEvent('PlayerQuestComplete', { PlayerName: 'Bob', Quest: 'Young Grove' }), 'quest: Bob completed Young Grove');
+  assert.equal(describeEvent('PlayerJoinNest', { ChildName: 'Bob', ParentName: 'Mum', InviteType: 'Baby' }), "nest: Bob joined Mum's nest (Baby)");
+  assert.match(describeEvent('SomethingNew', { a: 1 }), /^SomethingNew: \{"a":1\}$/);
+});

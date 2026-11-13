@@ -1,4 +1,5 @@
 {
+  "name": "Carnagebot",
   "rcon": {
     "host": "127.0.0.1",
     "port": 7779,
@@ -209,5 +210,9 @@
     "labels": {
       "SkinData_Theri_Secretary": "Secretary"
     }
+  },
+  "discordLog": {
+    "url": "",
+    "events": true
   }
 }

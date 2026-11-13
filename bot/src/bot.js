@@ -12,10 +12,23 @@ import { loadConfig } from './config.js';
 import { CommandRouter, parseChatLine, parseCommand, render, safeText, sanitize } from './commands.js';
 import { Bonuses } from './buffs.js';
 import { skinAdjustment, applySkinPrice } from './skins.js';
+import { DiscordLog, describeEvent } from './discordlog.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
-const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+// Everything the bot logs also goes to a Discord channel when discordLog.url is set.
+const discordLog = cfg.discordLog?.url
+  ? new DiscordLog({ url: cfg.discordLog.url, username: cfg.discordLog.username ?? cfg.name, onError: (e) => console.log(new Date().toISOString().slice(11, 19), `discord log: ${e.message}`) }).start()
+  : null;
+let quietRetries = 0; // don't flood Discord while the game server is down
+const log = (...a) => {
+  const stamp = new Date().toISOString().slice(11, 19);
+  console.log(stamp, ...a);
+  if (!discordLog) return;
+  const text = a.join(' ');
+  if (/RCON connect failed/.test(text)) { if (quietRetries++) return; } else if (/RCON connected/.test(text)) quietRetries = 0;
+  discordLog.push(`${stamp} ${text.replace(/^\s+/, '  ')}`);
+};
 const sources = new Set(cfg.chatSources ?? ['webhook', 'log']);
 
 // ---- chat sources ---------------------------------------------------------------
@@ -58,6 +71,10 @@ if (sources.has('webhook')) {
   wh.on('rejected', (from) => log(`  [webhook] rejected request from ${from}`));
   wh.on('event', (type, body) => {
     if (sniff || cfg.logWebhooks) log(`  [webhook ${type}] ${JSON.stringify(body)}`);
+    if (cfg.discordLog?.events !== false && discordLog && !sniff && !cfg.logWebhooks) {
+      const line = describeEvent(type, body);
+      if (line) log(line);
+    }
     for (const fn of eventHandlers) fn(type, body);
   });
   wh.on('bad', (type, raw) => log(`  [webhook ${type}] non-JSON body: ${raw.slice(0, 200)}`));
