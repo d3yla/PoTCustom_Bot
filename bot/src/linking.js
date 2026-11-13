@@ -1,0 +1,168 @@
+// Account linking: a player must tie their AlderonId to a Discord account to stay on the
+// game server.
+//
+//   1. In game the player types `.link` and is sent a one-time code. Getting the code in
+//      game proves they own that AlderonId.
+//   2. In Discord they run `/link code:<code>`. That stores Discord account <-> AlderonId.
+//   3. Anyone online and still unlinked after `graceMinutes` is kicked. The timer starts
+//      again every time they join.
+//
+// Rules: one AlderonId per Discord account and one Discord account per AlderonId. A linked
+// player who has left the Discord server is unlinked the next time they join the game.
+// Players with an exempt role, and the bot's admins, are never kicked.
+//
+// mode: 'off' (nothing), 'warn' (messages and log lines, no kicks), 'enforce' (kicks).
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
+
+/** Everyone connected, including players still on character select: [{ id, name, role }]. */
+export function connectedIn(reply) {
+  const out = [];
+  for (const line of String(reply ?? '').split(/\r?\n/)) {
+    const m = /Name: (.*?) \/ AGID: (\d{3}-\d{3}-\d{3}) \/ Dinosaur: .*? \/ Role: (.*?) \//.exec(line);
+    if (m) out.push({ name: m[1], id: m[2], role: m[3].trim() });
+  }
+  return out;
+}
+
+export class Linking {
+  /**
+   * cfg: { mode, graceMinutes, codeMinutes, kickReason, exemptRoles, admins, warnAtSeconds }
+   * isMember(discordId): resolves true/false, or null if Discord could not be asked.
+   */
+  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, isMember = async () => null, now = Date.now, random = crypto.randomInt }) {
+    Object.assign(this, { file, send, log, tell, isMember, now, random });
+    this.cfg = {
+      mode: 'off', graceMinutes: 5, codeMinutes: 10, kickReason: 'Must link AlderonID to play on Carnage server.',
+      exemptRoles: [], admins: [], warnAtSeconds: [60], command: 'link', ...cfg,
+    };
+    this.state = { links: {}, codes: {} }; // links: alderonId -> { discordId, discordName, name, at }
+    this.seen = new Map(); // alderonId -> { since, warned: Set, checked } for players online now
+    this.load();
+  }
+
+  load() {
+    try { this.state = { ...this.state, ...JSON.parse(fs.readFileSync(this.file, 'utf8')) }; }
+    catch (e) { if (e.code !== 'ENOENT') throw new Error(`Cannot read ${this.file}: ${e.message}`); }
+  }
+
+  save() {
+    const tmp = `${this.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2) + '\n');
+    fs.renameSync(tmp, this.file);
+  }
+
+  get active() { return this.cfg.mode === 'warn' || this.cfg.mode === 'enforce'; }
+  linked(id) { return this.state.links[id] ?? null; }
+  byDiscord(discordId) { return Object.keys(this.state.links).find((k) => this.state.links[k].discordId === String(discordId)) ?? null; }
+  exempt(p) { return this.cfg.exemptRoles.includes(p.role) || this.cfg.admins.includes(p.id); }
+
+  // ---- in game: `.link` ------------------------------------------------------------
+
+  /** A player asked for a code. Returns the reply to send them. */
+  requestCode(id, name) {
+    if (!id) return 'Could not read your AlderonID. Try again in a moment.';
+    if (this.linked(id)) return 'Your AlderonID is already linked to Discord.';
+    const t = this.now();
+    for (const [code, c] of Object.entries(this.state.codes)) if (c.expires < t || c.alderonId === id) delete this.state.codes[code];
+    let code;
+    do { code = Array.from({ length: 6 }, () => ALPHABET[this.random(ALPHABET.length)]).join(''); } while (this.state.codes[code]);
+    this.state.codes[code] = { alderonId: id, name, expires: t + this.cfg.codeMinutes * 60000 };
+    this.save();
+    return `Your link code is ${code}. In our Discord, type /link and enter it. The code lasts ${this.cfg.codeMinutes} minutes.`;
+  }
+
+  // ---- in Discord: `/link code` ----------------------------------------------------
+
+  /** A Discord user submitted a code. Returns { ok, message } for the reply to them. */
+  async redeem(rawCode, discordId, discordName) {
+    const code = String(rawCode ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const entry = this.state.codes[code];
+    if (!entry || entry.expires < this.now()) {
+      return { ok: false, message: 'That code is not valid or has expired. Join the game server, type `.link` in chat, and use the new code.' };
+    }
+    const existing = this.byDiscord(discordId);
+    if (existing && existing !== entry.alderonId) {
+      return { ok: false, message: `Your Discord account is already linked to AlderonID ${existing}. Only one AlderonID per Discord account is allowed. Ask staff if this needs changing.` };
+    }
+    const other = this.linked(entry.alderonId);
+    if (other && other.discordId !== String(discordId)) {
+      return { ok: false, message: 'That AlderonID is already linked to a different Discord account. Ask staff if this needs changing.' };
+    }
+    this.state.links[entry.alderonId] = { discordId: String(discordId), discordName, name: entry.name, at: new Date(this.now()).toISOString() };
+    delete this.state.codes[code];
+    this.save();
+    this.seen.delete(entry.alderonId);
+    this.log(`link: ${entry.name} (${entry.alderonId}) linked to Discord ${discordName ?? discordId}`);
+    // Not awaited: Discord wants its answer within 3 seconds and RCON can be slower than that.
+    if (entry.name) this.tell(entry.name, 'Your AlderonID is now linked. Welcome to Carnage!').catch(() => {});
+    return { ok: true, message: `Linked! AlderonID ${entry.alderonId} (${entry.name}) is now tied to your Discord account.` };
+  }
+
+  /** Remove a link by AlderonId, player name or Discord id. Returns the removed AlderonId or null. */
+  unlink(key, why = 'admin') {
+    const k = String(key).toLowerCase();
+    const id = Object.keys(this.state.links).find((a) => a === key || this.state.links[a].discordId === String(key) || this.state.links[a].name?.toLowerCase() === k);
+    if (!id) return null;
+    const was = this.state.links[id];
+    delete this.state.links[id];
+    this.save();
+    this.log(`link: ${was.name} (${id}) unlinked from Discord ${was.discordName ?? was.discordId} (${why})`);
+    return id;
+  }
+
+  // ---- enforcement -----------------------------------------------------------------
+
+  /** Call every few seconds. Warns and kicks players who are online and not linked. */
+  async sweep() {
+    if (!this.active) return;
+    const online = connectedIn(await this.send('playerinfoall'));
+    const t = this.now();
+    for (const id of this.seen.keys()) if (!online.some((p) => p.id === id)) this.seen.delete(id); // left: timer resets
+
+    for (const p of online) {
+      if (this.exempt(p)) continue;
+      let s = this.seen.get(p.id);
+      if (!s) this.seen.set(p.id, (s = { since: t, warned: new Set(), checked: false }));
+
+      const link = this.linked(p.id);
+      if (link) {
+        // Once per visit, make sure a linked player is still in the Discord server.
+        if (!s.checked) {
+          const member = await this.isMember(link.discordId).catch(() => null);
+          if (member === false) {
+            this.unlink(p.id, 'left the Discord server');
+            await this.tell(p.name, `You left our Discord, so your AlderonID was unlinked. Rejoin and type .${this.cfg.command} to link again.`).catch(() => {});
+            s.since = t;
+            s.warned.clear();
+          } else if (member === true) s.checked = true; // null = Discord unreachable: ask again next time
+        }
+        if (this.linked(p.id)) continue;
+      }
+
+      const left = this.cfg.graceMinutes * 60 - (t - s.since) / 1000;
+      if (!s.warned.has('join')) {
+        s.warned.add('join');
+        await this.tell(p.name, `You must link your AlderonID to Discord to play here. Type .${this.cfg.command} in chat for your code. You have ${this.cfg.graceMinutes} minutes.`).catch(() => {});
+        this.log(`link: ${p.name} (${p.id}) is not linked, ${this.cfg.graceMinutes} minute timer started`);
+      }
+      for (const at of this.cfg.warnAtSeconds) {
+        if (left <= at && left > 0 && !s.warned.has(at)) {
+          s.warned.add(at);
+          await this.tell(p.name, `${Math.ceil(left)} seconds left to link your AlderonID. Type .${this.cfg.command} in chat.`).catch(() => {});
+        }
+      }
+      if (left > 0 || s.warned.has('kick')) continue;
+      s.warned.add('kick');
+      if (this.cfg.mode !== 'enforce') {
+        this.log(`link: WOULD KICK ${p.name} (${p.id}), not linked after ${this.cfg.graceMinutes} minutes (warn-only mode)`);
+        continue;
+      }
+      const reply = String(await this.send(`kick ${p.id} ${this.cfg.kickReason}`));
+      this.log(`link: kicked ${p.name} (${p.id}), not linked after ${this.cfg.graceMinutes} minutes. Server said: ${reply.trim() || '(nothing)'}`);
+      this.seen.delete(p.id);
+    }
+  }
+}

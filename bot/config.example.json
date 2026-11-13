@@ -214,5 +214,20 @@
   "discordLog": {
     "url": "",
     "events": true
+  },
+  "linking": {
+    "mode": "off",
+    "graceMinutes": 5,
+    "kickReason": "Must link AlderonID to play on Carnage server.",
+    "exemptRoles": [
+      "Server Owner",
+      "Senior Moderator",
+      "Moderator",
+      "Trial Moderator"
+    ],
+    "discord": {
+      "token": "",
+      "guildId": ""
+    }
   }
 }

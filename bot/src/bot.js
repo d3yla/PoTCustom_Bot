@@ -13,6 +13,8 @@ import { CommandRouter, parseChatLine, parseCommand, render, safeText, sanitize 
 import { Bonuses } from './buffs.js';
 import { skinAdjustment, applySkinPrice } from './skins.js';
 import { DiscordLog, describeEvent } from './discordlog.js';
+import { Linking } from './linking.js';
+import { DiscordBot, LINK_COMMANDS } from './discordbot.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
@@ -150,8 +152,48 @@ if (sniff) {
     } catch (e) { log(`skin: price adjust failed: ${e.message}`); }
   });
 
+  // ---- Discord account linking (see linking.js) -------------------------------------
+  const lc = cfg.linking;
+  let linking = null;
+  if (lc.mode !== 'off' || lc.discord?.token) {
+    let discord = null;
+    linking = new Linking({
+      file: lc.file, send, log, tell, cfg: { ...lc, admins: cfg.admins },
+      isMember: (id) => (discord ? discord.isMember(id) : Promise.resolve(null)),
+    });
+    if (lc.discord?.token && lc.discord?.guildId) {
+      const d = new DiscordBot({ token: lc.discord.token, guildId: lc.discord.guildId, commands: LINK_COMMANDS, log });
+      d.on('interaction', async (i) => {
+        try {
+          const user = i.member?.user ?? i.user;
+          const arg = i.data?.options?.[0]?.value;
+          if (i.data?.name === 'link') await d.reply(i, (await linking.redeem(arg, user.id, user.global_name ?? user.username)).message);
+          else if (i.data?.name === 'unlink') await d.reply(i, linking.unlink(arg, `Discord staff ${user.username}`) ? `Unlinked ${arg}.` : `No link found for ${arg}.`);
+        } catch (e) { log(`discord: command failed: ${e.message}`); }
+      });
+      d.start().then(() => { discord = d; }).catch((e) => log(`discord: NOT CONNECTED: ${e.message}`));
+    } else if (lc.mode !== 'off') {
+      log('link: no Discord bot token/guildId set, so nobody can complete a link yet');
+    }
+    setInterval(() => { if (rcon.connected) linking.sweep().catch((e) => log(`link: sweep failed: ${e.message}`)); }, lc.pollSec * 1000);
+    log(`Linking: mode ${lc.mode}, ${Object.keys(linking.state.links).length} accounts linked, ${lc.graceMinutes} minute grace`);
+  }
+
   onChat(async (chat, via) => {
     const parsed = parseCommand(chat.message, cfg.prefix);
+    if (linking && (parsed?.name === lc.command || parsed?.name === 'unlink')) {
+      log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
+      let reply;
+      if (parsed.name === lc.command) reply = linking.requestCode(chat.alderonId, chat.player);
+      else if (!router.isAdmin(chat.player, chat.alderonId)) reply = `${sanitize(chat.player)}, ${cfg.prefix}unlink is admin-only.`;
+      else {
+        const who = sanitize(parsed.args.join(' '));
+        reply = !who ? `Usage: ${cfg.prefix}unlink <player or AlderonID>` : linking.unlink(who, `admin ${chat.alderonId ?? chat.player}`) ? `Unlinked ${who}.` : `No link found for ${who}.`;
+      }
+      log(`  ${reply.replace(/code is \w+/, 'code is ******')}`); // codes stay out of the log
+      await tell(chat.player, reply).catch(() => {});
+      return;
+    }
     const mine = bonuses && parsed?.name === bc.playerCommand;
     const surv = bonuses && parsed?.name === bc.survivalCommand;
     const quest = bonuses && parsed?.name === bc.questCommand;

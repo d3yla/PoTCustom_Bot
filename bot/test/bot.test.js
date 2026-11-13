@@ -819,3 +819,121 @@ test('describeEvent gives one readable line per game event', () => {
   assert.equal(describeEvent('PlayerJoinNest', { ChildName: 'Bob', ParentName: 'Mum', InviteType: 'Baby' }), "nest: Bob joined Mum's nest (Baby)");
   assert.match(describeEvent('SomethingNew', { a: 1 }), /^SomethingNew: \{"a":1\}$/);
 });
+
+import { Linking, connectedIn } from '../src/linking.js';
+
+function linkWorld(cfg = {}) {
+  const w = { t: 0, online: [], sent: [], told: [], member: true };
+  w.line = (p) => `Name: ${p.name} / AGID: ${p.id} / Dinosaur: ${p.dino ?? '-'} / Role: ${p.role ?? 'None'} / Marks: 0 / Growth: 0 / Location: (-)`;
+  w.send = async (cmd) => {
+    if (cmd === 'playerinfoall') return `Total Players: ${w.online.length}. \n${w.online.map(w.line).join('\n')}`;
+    w.sent.push(cmd);
+    return 'ok';
+  };
+  let n = 0;
+  w.link = new Linking({
+    file: tmpBuffFile(), send: w.send, now: () => w.t, random: (max) => n++ % max,
+    tell: async (p, x) => w.told.push([p, x]), isMember: async () => w.member,
+    cfg: { mode: 'enforce', exemptRoles: ['Moderator'], admins: ['999-999-999'], ...cfg },
+  });
+  w.wait = async (sec) => { for (let i = 0; i < sec / 15; i++) { w.t += 15000; await w.link.sweep(); } };
+  w.kicks = () => w.sent.filter((c) => c.startsWith('kick'));
+  w.code = (id, name) => /code is (\w+)/.exec(w.link.requestCode(id, name))[1];
+  return w;
+}
+const BOBP = { name: 'Bob', id: '123-456-789' };
+
+test('connectedIn lists players on character select too', () => {
+  assert.deepEqual(connectedIn('Total Players: 1. \nName: DayDay / AGID: 100-200-300 / Dinosaur: - / Role: Server Owner / Marks: 0 / Growth: 0 / Location: (-)'), [{ name: 'DayDay', id: '100-200-300', role: 'Server Owner' }]);
+});
+
+test('linking: unlinked player is warned, then kicked after 5 minutes; timer restarts on rejoin', async () => {
+  const w = linkWorld();
+  w.online = [BOBP];
+  await w.link.sweep();
+  assert.match(w.told[0][1], /must link your AlderonID.*Type \.link.*5 minutes/);
+  await w.wait(235);
+  assert.equal(w.kicks().length, 0);
+  await w.wait(15);
+  assert.match(w.told.at(-1)[1], /seconds left to link/);
+  await w.wait(60);
+  assert.deepEqual(w.kicks(), ['kick 123-456-789 Must link AlderonID to play on Carnage server.']);
+
+  // Rejoins: a fresh 5 minutes. Leaving early also resets it.
+  await w.link.sweep();
+  await w.wait(240);
+  assert.equal(w.kicks().length, 1);
+  w.online = [];
+  await w.link.sweep();
+  w.online = [BOBP];
+  await w.wait(240);
+  assert.equal(w.kicks().length, 1, 'left and came back: timer started over');
+  await w.wait(75);
+  assert.equal(w.kicks().length, 2);
+});
+
+test('linking: code from game + /link in Discord links the account and stops the kicks', async () => {
+  const w = linkWorld();
+  w.online = [BOBP];
+  await w.link.sweep();
+  const code = w.code(BOBP.id, 'Bob');
+  assert.match(code, /^[A-Z2-9]{6}$/);
+  assert.equal((await w.link.redeem('nope12', 'D1', 'bob#1')).ok, false);
+  const res = await w.link.redeem(` ${code.toLowerCase()} `, 'D1', 'bob#1');
+  assert.equal(res.ok, true);
+  assert.match(w.link.requestCode(BOBP.id, 'Bob'), /already linked/);
+  assert.equal((await w.link.redeem(code, 'D1', 'bob#1')).ok, false, 'a code works once');
+  await w.wait(600);
+  assert.equal(w.kicks().length, 0);
+
+  // One AlderonID per Discord account, one Discord account per AlderonID.
+  const al = { name: 'Al', id: '222-333-444' };
+  assert.match((await w.link.redeem(w.code(al.id, 'Al'), 'D1', 'bob#1')).message, /already linked to AlderonID 123-456-789/);
+  w.link.unlink('Bob'); // free Bob's AlderonID, then someone else tries to take a linked one
+  await w.link.redeem(w.code(BOBP.id, 'Bob'), 'D1', 'bob#1');
+  w.link.state.codes.ZZZZZZ = { alderonId: BOBP.id, name: 'Bob', expires: w.t + 60000 };
+  assert.match((await w.link.redeem('ZZZZZZ', 'D2', 'eve#2')).message, /different Discord account/);
+
+  // Expired codes are refused.
+  const old = w.code(al.id, 'Al');
+  w.t += 11 * 60000;
+  assert.equal((await w.link.redeem(old, 'D3', 'al#3')).ok, false);
+});
+
+test('linking: leaving the Discord server unlinks; staff and bot admins are exempt; warn mode never kicks', async () => {
+  const w = linkWorld();
+  w.online = [BOBP];
+  await w.link.redeem(w.code(BOBP.id, 'Bob'), 'D1', 'bob#1');
+  w.member = false;
+  await w.link.sweep();
+  assert.equal(w.link.linked(BOBP.id), null);
+  assert.match(w.told.map((x) => x[1]).join('|'), /left our Discord.*unlinked/);
+  await w.wait(315);
+  assert.equal(w.kicks().length, 1);
+
+  const w2 = linkWorld();
+  w2.online = [{ name: 'Mod', id: '111-111-111', role: 'Moderator' }, { name: 'Owner', id: '999-999-999' }];
+  await w2.wait(900);
+  assert.equal(w2.kicks().length, 0);
+  assert.equal(w2.told.length, 0);
+
+  const w3 = linkWorld({ mode: 'warn' });
+  w3.online = [BOBP];
+  await w3.wait(900);
+  assert.equal(w3.kicks().length, 0);
+  assert.ok(w3.told.length >= 1);
+
+  const w4 = linkWorld({ mode: 'off' });
+  w4.online = [BOBP];
+  await w4.wait(900);
+  assert.equal(w4.told.length, 0);
+
+  // Discord unreachable: a linked player is left alone and keeps their link.
+  const w5 = linkWorld();
+  w5.online = [BOBP];
+  await w5.link.redeem(w5.code(BOBP.id, 'Bob'), 'D1', 'bob#1');
+  w5.member = null;
+  await w5.wait(900);
+  assert.ok(w5.link.linked(BOBP.id));
+  assert.equal(w5.kicks().length, 0);
+});

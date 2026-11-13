@@ -137,3 +137,24 @@ Each creature has a clock that runs only while it is spawned in and goes back to
 
 ## Log to Discord
 Set `"discordLog": { "url": "<Discord channel webhook URL>", "events": true }` in `bot/config.json` and everything the bot logs is also posted to that channel: commands, inherits, nest rewards, survival, quests, skin purchases, RCON connects. With `events` on, game events are logged as one line each too (spawn, leave, death, quest, nest, purchase, public chat; whispers are left out). Lines are sent in batches every few seconds, and mentions are disabled. The top-level `"name"` (currently `Carnagebot`) is the name the messages are posted under. The webhook URL is a secret: keep it in `config.json`, which is not committed.
+
+## Discord account linking
+Players can be required to link their AlderonId to a Discord account before they may stay on the game server (`bot/src/linking.js`).
+
+1. In game the player types `.link` and is sent a one-time code (valid 10 minutes).
+2. In Discord they run `/link code:<code>`. One AlderonId per Discord account, and one Discord account per AlderonId.
+3. Anyone online and unlinked after `graceMinutes` is kicked with `kickReason`. The timer restarts each time they join. A linked player who has left the Discord server is unlinked the next time they join the game.
+
+```json
+"linking": {
+  "mode": "off",
+  "graceMinutes": 5,
+  "kickReason": "Must link AlderonID to play on Carnage server.",
+  "exemptRoles": ["Server Owner", "Senior Moderator", "Moderator", "Trial Moderator"],
+  "discord": { "token": "<bot token>", "guildId": "<Discord server id>" }
+}
+```
+
+`mode` is `off`, `warn` (messages and "WOULD KICK" log lines, nobody is kicked) or `enforce`. Players with an exempt role and the bot's `admins` are never kicked. Links are stored in `bot/links.json`.
+
+The Discord side needs its own bot application (Developer Portal), invited to the server with the `bot` and `applications.commands` scopes. It needs no privileged intents and no channel permissions: it only answers the `/link` and `/unlink` slash commands, and replies are visible only to the person who ran them. `/unlink` is hidden from non-admins by default; grant it to staff in Server Settings > Integrations. In game, admins can use `.unlink <player>`. The token can also be supplied as the `POT_DISCORD_TOKEN` environment variable.

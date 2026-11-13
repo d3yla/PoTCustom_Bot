@@ -25,5 +25,12 @@ export function loadConfig(file = process.env.POT_BOT_CONFIG || path.join(root, 
   };
   cfg.bonuses.file = path.resolve(root, cfg.bonuses.file);
   cfg.skinPrices = { prices: {}, labels: {}, ...cfg.skinPrices };
+  cfg.linking = {
+    mode: 'off', command: 'link', graceMinutes: 5, codeMinutes: 10, pollSec: 15, file: 'links.json',
+    kickReason: 'Must link AlderonID to play on Carnage server.', exemptRoles: [], warnAtSeconds: [60], ...cfg.linking,
+  };
+  cfg.linking.file = path.resolve(root, cfg.linking.file);
+  cfg.linking.discord = { ...cfg.linking.discord };
+  if (process.env.POT_DISCORD_TOKEN) cfg.linking.discord.token = process.env.POT_DISCORD_TOKEN;
   return cfg;
 }
