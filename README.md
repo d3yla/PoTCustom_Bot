@@ -131,3 +131,6 @@ Under `bonuses`:
 ```
 
 Each creature has a clock that runs only while it is spawned in and goes back to zero when it dies (`PlayerLeave` with `FromDeath`). At `firstHours`, and every `everyHours` after (optionally up to `maxHours`), the creature gains `amount` of `attribute`; up to `maxBonus` in total; add `"marks": 1000` to pay marks as well or instead. The stat bonus lasts for that life only and is re-applied like any other bonus. The role is given at `roleHours`, only to players whose role is `None`, so staff and other earned roles are never overwritten. `text` is the message (`{total}` is the bonus so far times `textScale`). Players check their clock with `.survival`.
+
+## Quest role
+`"quests": { "role": "Master Quester", "target": 50, "replaces": ["Survivalist"] }` under `bonuses` counts every quest a player completes, on any creature (`PlayerQuestComplete` webhook). Death doesn't reduce it. At `target` the player is promoted to `role` if their current role is `None` or one of `replaces`; add `"marks"` for a one-time payout. Players check progress with `.quests`. An admin wipes a player's count with `.bonus questreset <player>` (their role is left as it is).

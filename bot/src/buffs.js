@@ -93,7 +93,7 @@ export class Bonuses {
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random, now = Date.now }) {
     Object.assign(this, { file, send, log, tell, random, now });
     this.lastTick = null;
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, quests: null, ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -160,6 +160,7 @@ export class Bonuses {
       const growth = Number(field(body, 'DinosaurGrowth'));
 
       if (t === 'playerjoinnest') return this.#joinedNest(body);
+      if (t === 'playerquestcomplete' && isId(id)) await this.#quest(id, body).catch((e) => this.log(`quests: failed for ${id}: ${e.message}`));
       if ((t === 'playerleave' || t === 'playerlogout') && isId(id)) {
         // Death ends the creature's survival streak.
         const dead = cid && this.state.characters[cid];
@@ -406,6 +407,41 @@ export class Bonuses {
     if (this.cfg.survival && online.length) this.save();
   }
 
+  // ---- quest role (config: quests) ---------------------------------------------------
+  // Every completed quest counts for the player, on any creature, and death changes nothing.
+  // At `target` quests the player gets `role` (and `marks` if set). The count is kept until
+  // an admin wipes it with `.bonus questreset <player>`.
+  async #quest(id, body) {
+    const q = this.cfg.quests;
+    if (!q?.target) return;
+    const rec = ((this.state.quests ??= {})[id] ??= { count: 0 });
+    rec.name = field(body, 'PlayerName') ?? rec.name;
+    rec.count += 1;
+    this.save();
+    if (rec.count < q.target || rec.done) return;
+    const role = playersIn(await this.send(`playerinfo ${id}`))[0]?.role ?? '';
+    const free = role === 'None' || role === '' || (q.replaces ?? []).includes(role);
+    const parts = [];
+    if (q.role && role !== q.role && free) {
+      const r = String(await this.send(`promote ${id} ${q.role}`));
+      if (/has been promoted/i.test(r)) parts.push(`You are now a ${q.role}!`);
+      else return this.log(`quests: could not promote ${rec.name} to ${q.role}: ${r.trim()}`); // try again next quest
+    }
+    if (q.marks) { await this.send(`addmarks ${id} ${q.marks}`); parts.push(`You earned ${q.marks} Marks.`); }
+    rec.done = new Date().toISOString();
+    this.save();
+    this.log(`quests: ${rec.name} completed ${rec.count} quests. ${parts.join(' ') || `kept role ${role}`}`);
+    if (rec.name) await this.tell(rec.name, `You have completed ${q.target} quests! ${parts.join(' ')}`.trim()).catch(() => {});
+  }
+
+  /** `.quests`: the caller's progress towards the quest role. */
+  questProgress(id) {
+    const q = this.cfg.quests;
+    if (!q?.target) return 'Quest rewards are switched off.';
+    const n = this.state.quests?.[id]?.count ?? 0;
+    return n >= q.target ? `You have completed ${n} quests. ${q.role} earned.` : `You have completed ${n} of ${q.target} quests towards ${q.role}.`;
+  }
+
   // ---- survival rewards (config: survival) -----------------------------------------
   // A creature's clock runs while it is spawned in and resets when it dies. At firstHours,
   // and every everyHours after (up to maxHours if set), it earns `marks` and/or `amount` more
@@ -483,11 +519,22 @@ export class Bonuses {
    */
   admin(args, { by, clean = (s) => s, usage = 'bonus' } = {}) {
     return this.#serial(async () => {
-      const help = `Usage: ${usage} <stat> <amount> <player> | ${usage} show|clear|nest <player>`;
+      const help = `Usage: ${usage} <stat> <amount> <player> | ${usage} show|clear|nest|questreset <player>`;
       const verb = (args[0] ?? '').toLowerCase();
-      const simple = ['show', 'clear', 'nest'].includes(verb);
+      const simple = ['show', 'clear', 'nest', 'questreset'].includes(verb);
       const who = clean(args.slice(simple ? 1 : 2).join(' '));
       if (!verb || !who) return help;
+      if (verb === 'questreset') {
+        // Works for offline players too, by the name they last quested under or their AlderonId.
+        const quests = (this.state.quests ??= {});
+        const qid = (await this.resolve(who)) ?? Object.keys(quests).find((k) => quests[k].name?.toLowerCase() === who.toLowerCase());
+        if (!qid || !quests[qid]) return `${who} has no quest progress.`;
+        const had = quests[qid].count;
+        delete quests[qid];
+        this.save();
+        this.log(`quests: ${who} reset from ${had} by ${by}`);
+        return `Quest progress for ${who} wiped (was ${had}). Their role is unchanged.`;
+      }
       const id = await this.resolve(who);
       const cur = id && this.current(id);
       if (!cur?.c) return `${who} needs to be spawned in (seen since the bot started).`;

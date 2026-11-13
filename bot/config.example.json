@@ -147,6 +147,13 @@
       "text": "Ability damage is now +{total}%.",
       "textScale": 100,
       "maxBonus": 0.05
+    },
+    "quests": {
+      "role": "Master Quester",
+      "target": 50,
+      "replaces": [
+        "Survivalist"
+      ]
     }
   },
   "commands": {
