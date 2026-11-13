@@ -42,7 +42,7 @@ Being hatched from another player's nest is the best start a creature can have.
 - **Lucky Roll:** on reaching Adult you have a **25% chance** of a 6th inherit. If it misses you'll see "Reroll luck failed! Better luck next time!"
 - **6 is the most any creature can hold.**
 
-**For the parent:** you earn **100 Marks** for each player who hatches from your nest. The same parent and hatchling pair pays out once every 24 hours.
+**For the parent:** you earn **100 Marks** for each player who hatches from your nest. The same parent and hatchling pair pays out once every hour.
 
 **Adoption does not count.** An adopted creature earns no nested inherits and the adopter earns no Marks. It is treated as a fresh spawn (below).
 

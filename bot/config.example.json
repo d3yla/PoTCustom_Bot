@@ -119,7 +119,7 @@
     "nestReward": {
       "marks": 100,
       "adoption": false,
-      "pairCooldownHours": 24
+      "pairCooldownHours": 1
     },
     "fresh": {
       "inherits": 3,
