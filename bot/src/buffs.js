@@ -242,7 +242,7 @@ export class Bonuses {
     if (!cur?.c) return;
     const { c } = cur;
     this.#planFresh(c, growth);
-    if ((c.nested || c.freshPlan) && Number.isFinite(growth)) {
+    if ((c.nested || c.freshPlan?.length) && Number.isFinite(growth)) {
       for (const stage of this.cfg.stages) {
         if (growth + 1e-6 < stage.growth || c.stages.includes(stage.name)) continue;
         // A fresh spawn only rolls at the stages picked for it; a nested creature rolls at all.
@@ -283,14 +283,18 @@ export class Bonuses {
   #planFresh(c, growth) {
     const f = this.cfg.fresh;
     if (!f?.inherits || c.nested || c.freshPlan !== undefined || !Number.isFinite(growth)) return;
-    const names = this.cfg.stages.filter((s) => s.chance == null).map((s) => s.name);
+    // fresh.stages limits which stages can be picked; fresh.min makes the number random
+    // (min..inherits, each equally likely) instead of always `inherits`.
+    const names = this.cfg.stages.filter((s) => s.chance == null && (!f.stages || f.stages.includes(s.name))).map((s) => s.name);
     c.freshPlan = null;
     if (growth <= (f.maxGrowth ?? 0.3)) {
+      const min = Math.min(f.min ?? f.inherits, f.inherits);
+      const count = Math.min(names.length, min + Math.floor(this.random() * (f.inherits - min + 1)));
       c.freshPlan = [];
-      while (c.freshPlan.length < Math.min(f.inherits, names.length)) {
+      while (c.freshPlan.length < count) {
         c.freshPlan.push(names.splice(Math.floor(this.random() * names.length), 1)[0]);
       }
-      this.log(`bonus: ${c.name} (${c.player}) is a fresh spawn, inherits at ${c.freshPlan.join(', ')}`);
+      this.log(`bonus: ${c.name} (${c.player}) is a fresh spawn, inherits at ${c.freshPlan.join(', ') || 'no stage'}`);
     }
     this.save();
   }

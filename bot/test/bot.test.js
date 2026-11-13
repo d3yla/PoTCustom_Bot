@@ -479,3 +479,24 @@ test('fresh spawns: 3 inherits at random stages, old creatures get none, nesting
   assert.equal(c2.inherited.length, 5, 'pool of 5 different stats is exhausted, never repeated');
   assert.equal(new Set(c2.inherited).size, 5);
 });
+
+test('fresh spawns: fresh.min gives a random 0-3, fresh.stages keeps Hatchling out', async () => {
+  const pool = ['MaxHealth', 'MaxStamina', 'SprintingSpeedMultiplier'].map((attribute) => ({ attribute, amount: 1 }));
+  const stages = ['Hatchling', 'Juvenile', 'Adolescent', 'Sub Adult', 'Adult'].map((name, i) => ({ name, growth: i * 0.25, pick: 1, pool }));
+  const cfg = { stages, unique: true, fresh: { inherits: 3, min: 0, maxGrowth: 0.3, stages: ['Juvenile', 'Adolescent', 'Sub Adult', 'Adult'] } };
+  const counts = new Set();
+  for (let run = 0; run < 80; run++) {
+    const g = fakeGame();
+    g.growth = 0.26;
+    const b = new Bonuses({ file: tmpBuffFile(), send: g.send, cfg });
+    await b.onEvent(...g.event('PlayerRespawn'));
+    g.growth = 1; g.spawn();
+    await b.sweep();
+    const { c } = b.current(g.BOB);
+    assert.ok(!c.freshPlan.includes('Hatchling'));
+    assert.equal(c.inherited.length, c.freshPlan.length);
+    assert.ok(c.inherited.length <= 3);
+    counts.add(c.inherited.length);
+  }
+  assert.deepEqual([...counts].sort(), [0, 1, 2, 3]);
+});

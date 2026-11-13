@@ -121,7 +121,14 @@
     },
     "fresh": {
       "inherits": 3,
-      "maxGrowth": 0.3
+      "min": 0,
+      "maxGrowth": 0.3,
+      "stages": [
+        "Juvenile",
+        "Adolescent",
+        "Sub Adult",
+        "Adult"
+      ]
     }
   },
   "commands": {
