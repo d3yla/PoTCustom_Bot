@@ -577,7 +577,7 @@ test('survival: marks at 10h then every 5h, role once, clock resets on death, ga
   await b.sweep();
   await play(9.9);
   assert.equal(paid(), 0);
-  assert.match(b.survival(g.BOB), /Rexy has survived 9h 5\dm\. Next reward at 10h - 1000 Marks\./);
+  assert.match(b.survival(g.BOB), /Rexy has survived 9h 5\dm\. Next reward at 10h\./);
   await play(0.2);
   assert.equal(paid(), 1);
   assert.deepEqual(sent.filter((c) => c.startsWith('promote')), ['promote 123-456-789 Survivalist']);
@@ -619,4 +619,48 @@ test('survival: staff and other roles are never overwritten', async () => {
   assert.equal(sent.filter((c) => c.startsWith('promote')).length, 0);
   assert.equal(sent.filter((c) => c.startsWith('addmarks')).length, 2, 'maxHours stops the payouts');
   assert.match(b.survival(g.BOB), /No more rewards for this life/);
+});
+
+test('survival: hourly damage bonus for this life only, on top of permanent bonuses', async () => {
+  const g = fakeGame();
+  const base = g.base; g.base = (a) => (a === 'DamageMultiplier' ? 1 : base(a));
+  let role = 'None';
+  const told = [];
+  const send = async (cmd) => {
+    if (cmd.startsWith('promote')) { role = 'Survivalist'; return 'ok'; }
+    return (await g.send(cmd)).replace('Role: None', `Role: ${role}`);
+  };
+  let t = 0;
+  const cfg = { labels: { DamageMultiplier: 'Damage' }, survival: { role: 'Survivalist', roleHours: 3, firstHours: 1, everyHours: 1, attribute: 'DamageMultiplier', amount: 0.02, text: 'Damage is now +{total}%.', textScale: 100 } };
+  const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, tell: async (p, x) => told.push(x), cfg });
+  const play = async (hours) => { for (let i = 0; i < hours * 120; i++) { t += 30000; await b.sweep(); } };
+  const dmg = () => Math.round(g.get('DamageMultiplier') * 100) / 100;
+
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.admin(['MaxHealth', '25', 'Bob']); // a permanent bonus alongside
+  await b.sweep();
+  await play(1.01);
+  assert.equal(dmg(), 1.02);
+  assert.equal(told.at(-1), 'Rexy has survived 1 hour! Damage is now +2%.');
+  await play(2);
+  assert.equal(dmg(), 1.06);
+  assert.equal(told.at(-1), 'Rexy has survived 3 hours! Damage is now +6%. You are now a Survivalist!');
+  assert.match(b.survival(g.BOB), /Survival bonus - Damage 0\.06\. Next reward at 4h\./);
+
+  // Relog: the life bonus comes back with the permanent one.
+  await b.onEvent(...g.event('PlayerLeave', { FromDeath: false }));
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(dmg(), 1.06);
+  assert.equal(g.get('MaxHealth'), 125);
+
+  // Death: damage bonus gone, permanent bonus stays, clock restarts.
+  await b.onEvent(...g.event('PlayerLeave', { FromDeath: true }));
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.sweep(); await b.sweep();
+  assert.equal(dmg(), 1);
+  assert.equal(g.get('MaxHealth'), 125);
+  await play(1.01);
+  assert.equal(dmg(), 1.02);
 });

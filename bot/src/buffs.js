@@ -167,6 +167,7 @@ export class Bonuses {
           if (dead.aliveMs) this.log(`survival: ${dead.name} (${dead.player}) died after ${fmtHours(dead.aliveMs)}`);
           dead.aliveMs = 0;
           dead.survivedCount = 0;
+          dead.life = {};
         }
         delete this.state.active[id];
         return this.save();
@@ -341,7 +342,7 @@ export class Bonuses {
   async #apply(id, c) {
     const fresh = c.fresh;
     let failed = false;
-    for (const [attr, total] of Object.entries(c.bonuses)) {
+    for (const [attr, total] of Object.entries(this.#totals(c))) {
       if (!total) continue;
       const cur = await this.read(id, attr);
       if (cur == null) { this.#warn(`${id}|${attr}`, `bonus: can't read ${attr} for ${c.player ?? id}`); failed = true; continue; }
@@ -374,6 +375,14 @@ export class Bonuses {
     return failed;
   }
 
+  // Everything that should be on the creature: permanent bonuses (inherits, admin grants)
+  // plus what it has earned this life by surviving, which is lost when it dies.
+  #totals(c) {
+    const t = { ...c.bonuses };
+    for (const [attr, n] of Object.entries(c.life ?? {})) t[attr] = round((t[attr] ?? 0) + n);
+    return t;
+  }
+
   #warn(key, msg) {
     if (this.warned.has(key)) return;
     this.warned.add(key);
@@ -398,30 +407,42 @@ export class Bonuses {
   }
 
   // ---- survival rewards (config: survival) -----------------------------------------
-  // A creature's clock runs while it is spawned in and resets when it dies. Marks are paid
-  // at firstHours, then every everyHours after that (up to maxHours if set). The role is
-  // given at the first milestone, unless the player already holds a different role.
+  // A creature's clock runs while it is spawned in and resets when it dies. At firstHours,
+  // and every everyHours after (up to maxHours if set), it earns `marks` and/or `amount` more
+  // of `attribute`. The stat bonus lasts for this life only. The role is given at roleHours,
+  // unless the player already holds a different role.
   async #survive(p, dt) {
     const sv = this.cfg.survival;
     const c = this.current(p.id)?.c;
     if (!sv || !c) return;
     c.aliveMs = (c.aliveMs ?? 0) + dt;
+    let earned = false;
     for (;;) {
       const hours = sv.firstHours + (c.survivedCount ?? 0) * sv.everyHours;
-      if (c.aliveMs < hours * 3600e3 || (sv.maxHours != null && hours > sv.maxHours)) return;
-      const reply = String(await this.send(`addmarks ${p.id} ${sv.marks}`));
-      if (/no player|incorrect|not exist/i.test(reply)) return this.log(`survival: could not pay ${p.name}: ${reply.trim()}`);
+      if (c.aliveMs < hours * 3600e3 || (sv.maxHours != null && hours > sv.maxHours)) break;
+      const parts = [];
+      if (sv.marks) {
+        const reply = String(await this.send(`addmarks ${p.id} ${sv.marks}`));
+        if (/no player|incorrect|not exist/i.test(reply)) { this.log(`survival: could not pay ${p.name}: ${reply.trim()}`); break; }
+        parts.push(`You earned ${sv.marks} Marks.`);
+      }
+      if (sv.attribute && sv.amount) {
+        const life = (c.life ??= {});
+        life[sv.attribute] = round((life[sv.attribute] ?? 0) + sv.amount);
+        parts.push(sv.text ? sv.text.replace('{total}', round(life[sv.attribute] * (sv.textScale ?? 1))) : `${this.label(sv.attribute)} +${sv.amount}, now +${life[sv.attribute]}.`);
+        earned = true;
+      }
       c.survivedCount = (c.survivedCount ?? 0) + 1;
       this.save();
-      let role = '';
-      if (sv.role && p.role !== sv.role && (p.role === 'None' || p.role === '')) {
+      if (sv.role && hours >= (sv.roleHours ?? sv.firstHours) && p.role !== sv.role && (p.role === 'None' || p.role === '')) {
         const r = String(await this.send(`promote ${p.id} ${sv.role}`));
         if (/no player|incorrect|not exist|invalid/i.test(r)) this.log(`survival: could not promote ${p.name} to ${sv.role}: ${r.trim()}`);
-        else { role = ` You are now a ${sv.role}!`; p.role = sv.role; }
+        else { parts.push(`You are now a ${sv.role}!`); p.role = sv.role; }
       }
-      this.log(`survival: ${c.name} (${p.name}) reached ${hours}h, paid ${sv.marks} marks${role ? `, promoted to ${sv.role}` : ''}`);
-      await this.tell(p.name, `${c.name} has survived ${hours} hours! You earned ${sv.marks} Marks.${role}`).catch(() => {});
+      this.log(`survival: ${c.name} (${p.name}) reached ${hours}h. ${parts.join(' ')}`);
+      await this.tell(p.name, `${c.name} has survived ${hours} ${hours === 1 ? 'hour' : 'hours'}! ${parts.join(' ')}`).catch(() => {});
     }
+    if (earned && await this.#apply(p.id, c)) await this.#applyFailed(c);
   }
 
   /** `.survival`: how long the caller's creature has lasted and when the next reward is. */
@@ -431,8 +452,9 @@ export class Bonuses {
     if (!sv) return 'Survival rewards are switched off.';
     if (!c) return 'Spawn in first, then try again.';
     const next = sv.firstHours + (c.survivedCount ?? 0) * sv.everyHours;
-    const more = sv.maxHours != null && next > sv.maxHours ? 'No more rewards for this life.' : `Next reward at ${next}h - ${sv.marks} Marks.`;
-    return `${c.name} has survived ${fmtHours(c.aliveMs ?? 0)}. ${more}`;
+    const more = sv.maxHours != null && next > sv.maxHours ? 'No more rewards for this life.' : `Next reward at ${next}h.`;
+    const life = this.describe(c.life ?? {});
+    return `${c.name} has survived ${fmtHours(c.aliveMs ?? 0)}. ${life ? `Survival bonus - ${life}. ` : ''}${more}`;
   }
 
   // ---- chat commands --------------------------------------------------------------

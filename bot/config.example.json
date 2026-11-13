@@ -24,7 +24,8 @@
     "reapply": "change",
     "labels": {
       "MaxHealth": "Max Health",
-      "MaxStamina": "Max Stamina"
+      "MaxStamina": "Max Stamina",
+      "DamageMultiplier": "Damage"
     },
     "caps": {
       "MaxHealth": 500
@@ -138,9 +139,13 @@
     },
     "survival": {
       "role": "Survivalist",
-      "firstHours": 10,
-      "everyHours": 5,
-      "marks": 1000
+      "roleHours": 10,
+      "firstHours": 1,
+      "everyHours": 1,
+      "attribute": "DamageMultiplier",
+      "amount": 0.02,
+      "text": "Ability damage is now +{total}%.",
+      "textScale": 100
     }
   },
   "commands": {

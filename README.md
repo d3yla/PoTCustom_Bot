@@ -122,4 +122,12 @@ The game has no setting for skin prices, so the bot corrects the price after the
 A plain number is the price of buying the skin; upgrades keep the game's price unless you list them by upgrade level. `labels` gives the name shown to players. Every purchase is written to the bot log with the skin's internal name, which is how to find the names to put in the list. A price above the game's can't stop a purchase: if the player can't afford the extra, the bot takes what they have.
 
 ## Survival rewards
-`"survival": { "role": "Survivalist", "firstHours": 10, "everyHours": 5, "marks": 1000 }` under `bonuses` pays a creature's owner for staying alive. Each creature has a clock that runs only while it is spawned in and goes back to zero when it dies (`PlayerLeave` with `FromDeath`). Marks are paid at `firstHours` and then every `everyHours` (optionally up to `maxHours`). The role is given at the first milestone, only to players whose role is `None`, so staff and other earned roles are never overwritten. Players check their clock with `.survival`.
+Under `bonuses`:
+
+```json
+"survival": { "role": "Survivalist", "roleHours": 10, "firstHours": 1, "everyHours": 1,
+              "attribute": "DamageMultiplier", "amount": 0.02,
+              "text": "Ability damage is now +{total}%.", "textScale": 100 }
+```
+
+Each creature has a clock that runs only while it is spawned in and goes back to zero when it dies (`PlayerLeave` with `FromDeath`). At `firstHours`, and every `everyHours` after (optionally up to `maxHours`), the creature gains `amount` of `attribute`; add `"marks": 1000` to pay marks as well or instead. The stat bonus lasts for that life only and is re-applied like any other bonus. The role is given at `roleHours`, only to players whose role is `None`, so staff and other earned roles are never overwritten. `text` is the message (`{total}` is the bonus so far times `textScale`). Players check their clock with `.survival`.
