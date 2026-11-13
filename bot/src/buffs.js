@@ -87,7 +87,7 @@ export class Bonuses {
    */
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random }) {
     Object.assign(this, { file, send, log, tell, random });
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, unique: false, maxInherits: null, ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, unique: false, maxInherits: null, failMessage: null, ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -164,6 +164,7 @@ export class Bonuses {
         this.state.active[id] = cid;
         const c = this.#char(cid, body);
         c.fresh = true; // a newly spawned dinosaur has the game's own stats
+        c.failTold = false;
         const nest = this.state.pendingNest[id];
         if (nest && !c.nested && this.#isNewborn(growth)) {
           c.nested = nest;
@@ -232,7 +233,19 @@ export class Bonuses {
         if (got && c.player) await this.tell(c.player, `${c.name} ${stage.text ?? `reached ${stage.name} and inherited`} - ${got}`).catch(() => {});
       }
     }
-    await this.#apply(id, c);
+    try {
+      if (await this.#apply(id, c)) await this.#applyFailed(c);
+    } catch (e) {
+      await this.#applyFailed(c); // e.g. the RCON connection dropped part-way
+      throw e;
+    }
+  }
+
+  // Tell the player, once per spawn, that their bonuses could not be put back. If the
+  // message itself can't be sent (connection down) it is tried again on the next check.
+  async #applyFailed(c) {
+    if (c.failTold || !this.cfg.failMessage || !c.player) return;
+    try { await this.tell(c.player, this.cfg.failMessage); c.failTold = true; this.save(); } catch {}
   }
 
   // Add to a creature's stored total, respecting caps. Returns the amount actually added.
@@ -245,12 +258,14 @@ export class Bonuses {
     return round(total - had);
   }
 
+  // Returns true if any bonus could not be put on.
   async #apply(id, c) {
     const fresh = c.fresh;
+    let failed = false;
     for (const [attr, total] of Object.entries(c.bonuses)) {
       if (!total) continue;
       const cur = await this.read(id, attr);
-      if (cur == null) { this.#warn(`${id}|${attr}`, `bonus: can't read ${attr} for ${c.player ?? id}`); continue; }
+      if (cur == null) { this.#warn(`${id}|${attr}`, `bonus: can't read ${attr} for ${c.player ?? id}`); failed = true; continue; }
       const on = c.on[attr];
       const near = (a, b) => Math.abs(a - b) <= Math.max(1e-6, Math.abs(total) * 0.2);
       let add;
@@ -261,12 +276,14 @@ export class Bonuses {
         add = total; // not on this dinosaur
       } else {
         this.#warn(`${id}|${attr}|${cur}`, `bonus: ${c.name} ${attr} is ${cur}, expected ${on.value} or ${on.base}; leaving it alone`);
+        failed = true;
         continue;
       }
       await this.send(`modattr ${id} ${attr} ${add}`);
       const after = await this.read(id, attr);
       if (after == null || Math.abs(after - cur) < Math.abs(add) * 0.2) {
         this.log(`bonus: ModAttr ${attr} ${add} had no effect for ${c.name} (now ${after ?? 'unreadable'})`);
+        failed = true;
         continue;
       }
       c.on[attr] = add === total ? { amount: total, base: cur, value: after } : { amount: total, base: on.base, value: after };
@@ -274,6 +291,7 @@ export class Bonuses {
     }
     c.fresh = false;
     this.save();
+    return failed;
   }
 
   #warn(key, msg) {

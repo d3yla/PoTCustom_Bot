@@ -112,7 +112,8 @@
       }
     ],
     "unique": true,
-    "maxInherits": 6
+    "maxInherits": 6,
+    "failMessage": "Failed to reapply stats at this time."
   },
   "commands": {
     "heal": {

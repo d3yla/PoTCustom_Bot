@@ -99,6 +99,8 @@ A stat changed with `ModAttr` is lost when a player goes back to character selec
 
 `pick` is how many different entries a stage gives (`"all"` for every one). An entry has a fixed `amount` or a random `min`..`max`; `weight` makes it more likely. `caps` limits a creature's total per stat. A stage with `"chance": 0.25` only pays out for one creature in four (rolled once per creature); `text` replaces the "reached X and inherited" wording in the player's message, and `failText` is sent to creatures that miss. `"unique": true` stops a creature inheriting the same stat twice, and `"maxInherits": 6` stops rolling once it has that many.
 
+`failMessage` is sent to a player, once per spawn, if their bonuses could not be put back (RCON down, or a stat the bot could not read or change). The bot keeps retrying on every check either way.
+
 **Chat.** Anyone: `.inherit` shows what their current creature has. Admins: `.bonus <stat> <amount> <player>`, `.bonus show <player>`, `.bonus nest <player>` (mark as nested by hand), `.bonus clear <player>`.
 
 **Rules for stats.** Only use stats that hold still, such as `MaxHealth`, `MaxStamina`, rates and multipliers. A stat that moves during play (`Health`, `Stamina`) can't be tracked. Test a new stat with `.bonus` on one creature before putting it in a pool. If a stat changes for a reason the bot can't explain (not a spawn), it leaves that stat alone and logs it; set `"reapply": "change"` only if the game is known to drop bonuses on growth.

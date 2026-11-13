@@ -360,3 +360,30 @@ test('safeText keeps punctuation but still blocks command injection', () => {
   assert.equal(safeText('Rexy inherited - Max Health +50 (10%)'), 'Rexy inherited - Max Health +50 (10%)');
   assert.equal(safeText('hi"; ban Bob\n/kick `x` | $y'), 'hi ban Bobkick x  y');
 });
+
+test('player is told once per spawn when bonuses cannot be re-applied', async () => {
+  const g = fakeGame();
+  const told = [];
+  let broken = false;
+  const send = async (cmd) => {
+    if (broken && cmd.startsWith('modattr')) throw new Error('RCON not connected');
+    return g.send(cmd);
+  };
+  const b = new Bonuses({ file: tmpBuffFile(), send, tell: async (p, t) => told.push(t), cfg: { failMessage: 'Failed to reapply stats at this time.' } });
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.admin(['MaxHealth', '25', 'Bob']);
+  assert.deepEqual(told, []);
+
+  broken = true;
+  await b.onEvent(...g.event('PlayerLeave'));
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn')).catch(() => {});
+  await b.sweep(); await b.sweep();
+  assert.deepEqual(told, ['Failed to reapply stats at this time.'], 'told once, not on every retry');
+  assert.equal(g.get('MaxHealth'), 100);
+
+  broken = false; // connection back: the next check puts the bonus on
+  await b.sweep();
+  assert.equal(g.get('MaxHealth'), 125);
+  assert.equal(told.length, 1);
+});
