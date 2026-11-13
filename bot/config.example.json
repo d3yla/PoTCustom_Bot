@@ -19,9 +19,9 @@
   "admins": [],
   "adminsByIdOnly": false,
   "bonuses": {
-    "pollSec": 30,
+    "pollSec": 10,
     "adoption": false,
-    "reapply": "spawn",
+    "reapply": "change",
     "labels": {
       "MaxHealth": "Max Health",
       "MaxStamina": "Max Stamina"

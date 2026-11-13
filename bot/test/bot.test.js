@@ -262,13 +262,18 @@ test('nest inherits: rolled once per growth stage, re-applied after every spawn,
   await b.sweep();
   assert.equal(g.get('MaxHealth'), 150);
 
-  // Grows to Juvenile in play. Here the game keeps the modifier while the base rises,
-  // so the old bonus must be left alone and only the new stage added.
-  g.growth = 0.3; g.stats.MaxHealth = g.base('MaxHealth') + 50;
+  // Grows to Juvenile in play. As measured on a live server, a growth tick rebuilds every
+  // stat from scratch, so the old bonuses must go back on along with the new stage.
+  g.growth = 0.3; g.spawn();
   await b.sweep();
   assert.equal(g.get('SprintingSpeedMultiplier'), 1.1);
-  assert.equal(g.get('MaxHealth'), g.base('MaxHealth') + 50, 'unexplained change is not treated as a reset');
+  assert.equal(g.get('MaxHealth'), g.base('MaxHealth') + 50);
+  assert.equal(g.get('MaxStamina'), 60);
   assert.match(told.at(-1), /reached Juvenile/);
+  g.growth = 0.31; g.spawn(); // next tick, no new stage
+  await b.sweep(); await b.sweep();
+  assert.equal(g.get('MaxHealth'), g.base('MaxHealth') + 50);
+  assert.equal(g.get('SprintingSpeedMultiplier'), 1.1);
 
   // Admin-grown straight to adult after a relog: Adult rolls once, everything is applied once.
   await b.onEvent(...g.event('PlayerLeave'));

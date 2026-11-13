@@ -13,9 +13,12 @@
 // { amount we added, value before, value after }. On each check we read the stat:
 //   - equals "value after"  -> the bonus is on; nothing to do (or add only newly earned points)
 //   - equals "value before" -> the game reset it; add the bonus again
-//   - anything else         -> just after a spawn the dinosaur is fresh, so add it; otherwise
-//                              the cause is unknown (growth? another admin?) and the stat is
-//                              left alone unless bonuses.reapply is "change".
+//   - anything else         -> the game rebuilt the stat, so add the bonus again. Measured on
+//                              a live server: every growth tick recalculates all of a
+//                              dinosaur's stats from scratch and drops anything ModAttr added,
+//                              so a growing creature loses its bonuses about once a minute
+//                              and gets them back on the next check. (Set bonuses.reapply to
+//                              "spawn" to only do this right after a spawn.)
 // Only use stats that hold still (MaxHealth, MaxStamina, rates, multipliers), never ones that
 // move during play (Health, Stamina).
 import fs from 'node:fs';
@@ -87,7 +90,7 @@ export class Bonuses {
    */
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random }) {
     Object.assign(this, { file, send, log, tell, random });
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'spawn', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -299,7 +302,7 @@ export class Bonuses {
       if (on && near(cur, on.value)) {
         if (Math.abs(total - on.amount) < 1e-9) continue; // in place
         add = round(total - on.amount); // earned more since it was applied
-      } else if (!on || fresh || near(cur, on.base) || this.cfg.reapply === 'change') {
+      } else if (!on || fresh || near(cur, on.base) || this.cfg.reapply !== 'spawn') {
         add = total; // not on this dinosaur
       } else {
         this.#warn(`${id}|${attr}|${cur}`, `bonus: ${c.name} ${attr} is ${cur}, expected ${on.value} or ${on.base}; leaving it alone`);
@@ -314,7 +317,8 @@ export class Bonuses {
         continue;
       }
       c.on[attr] = add === total ? { amount: total, base: cur, value: after } : { amount: total, base: on.base, value: after };
-      this.log(`bonus: ${c.name} (${c.player}) ${attr} ${cur} -> ${after}`);
+      // Re-adding after a growth tick happens all the time; only log the first time per spawn.
+      if (!on || fresh || add !== total) this.log(`bonus: ${c.name} (${c.player}) ${attr} ${cur} -> ${after}`);
     }
     c.fresh = false;
     this.save();
