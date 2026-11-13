@@ -293,7 +293,14 @@ export class Bonuses {
     c.freshPlan = null;
     if (growth <= (f.maxGrowth ?? 0.3)) {
       const min = Math.min(f.min ?? f.inherits, f.inherits);
-      const count = Math.min(names.length, min + Math.floor(this.random() * (f.inherits - min + 1)));
+      let count = min + Math.floor(this.random() * (f.inherits - min + 1));
+      if (f.odds?.length) {
+        // fresh.odds: weights for getting 0, 1, 2, ... inherits. They need not add up to 100.
+        let r = this.random() * f.odds.reduce((a, b) => a + b, 0);
+        count = f.odds.findIndex((w) => (r -= w) < 0);
+        if (count < 0) count = f.odds.length - 1;
+      }
+      count = Math.min(count, names.length);
       c.freshPlan = [];
       while (c.freshPlan.length < count) {
         c.freshPlan.push(names.splice(Math.floor(this.random() * names.length), 1)[0]);

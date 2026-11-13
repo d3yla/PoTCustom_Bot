@@ -121,7 +121,6 @@
     },
     "fresh": {
       "inherits": 3,
-      "min": 0,
       "maxGrowth": 0.3,
       "stages": [
         "Juvenile",
@@ -129,7 +128,13 @@
         "Sub Adult",
         "Adult"
       ],
-      "noneText": "Your creature received no spawn inherits."
+      "noneText": "Your creature received no spawn inherits.",
+      "odds": [
+        25,
+        50,
+        50,
+        20
+      ]
     }
   },
   "commands": {

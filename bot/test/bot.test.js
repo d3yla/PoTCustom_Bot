@@ -516,3 +516,18 @@ test('a fresh spawn dealt 0 inherits is told once', async () => {
     assert.deepEqual(told, expected);
   }
 });
+
+test('fresh.odds weights how many inherits a fresh spawn is dealt', async () => {
+  const pool = ['MaxHealth', 'MaxStamina', 'SprintingSpeedMultiplier'].map((attribute) => ({ attribute, amount: 1 }));
+  const stages = ['Juvenile', 'Adolescent', 'Sub Adult', 'Adult'].map((name, i) => ({ name, growth: 0.25 + i * 0.25, pick: 1, pool }));
+  const tally = [0, 0, 0, 0];
+  const g = fakeGame();
+  g.growth = 0.26;
+  for (let run = 0; run < 3000; run++) {
+    const b = new Bonuses({ file: tmpBuffFile(), send: async () => '', cfg: { stages, fresh: { inherits: 3, odds: [25, 50, 50, 20] } } });
+    await b.onEvent(...g.event('PlayerRespawn'));
+    tally[b.current(g.BOB).c.freshPlan.length]++;
+  }
+  const pct = tally.map((n) => (100 * n) / 3000);
+  [17.2, 34.5, 34.5, 13.8].forEach((want, i) => assert.ok(Math.abs(pct[i] - want) < 4, `${i} inherits: ${pct[i]}% vs ${want}%`));
+});

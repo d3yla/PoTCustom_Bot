@@ -101,7 +101,7 @@ A stat changed with `ModAttr` is lost when a player goes back to character selec
 
 `failMessage` is sent to a player, once per spawn, if their bonuses could not be put back (RCON down, or a stat the bot could not read or change). The bot keeps retrying on every check either way.
 
-**Fresh spawns.** `"fresh": { "inherits": 3, "maxGrowth": 0.3 }` gives creatures that were not hatched in a nest a smaller set: the first time the bot sees one, if its growth is at most `maxGrowth`, it picks `inherits` of the guaranteed stages at random and the creature rolls only at those. Creatures first seen older than that get nothing. No lucky roll. Add `"min": 0` to make the number random (0 to `inherits`), `"stages": [...]` to limit which stages can be picked, and `"noneText"` to tell a creature that was dealt none.
+**Fresh spawns.** `"fresh": { "inherits": 3, "maxGrowth": 0.3 }` gives creatures that were not hatched in a nest a smaller set: the first time the bot sees one, if its growth is at most `maxGrowth`, it picks `inherits` of the guaranteed stages at random and the creature rolls only at those. Creatures first seen older than that get nothing. No lucky roll. Add `"odds": [25, 50, 50, 20]` to weight how many it gets (weights for 0, 1, 2, 3; they need not add up to 100), or `"min": 0` for equal odds from 0 to `inherits`, `"stages": [...]` to limit which stages can be picked, and `"noneText"` to tell a creature that was dealt none.
 
 **Marks for the nest owner.** `"nestReward": { "marks": 100, "adoption": false, "pairCooldownHours": 24 }` gives the parent marks (`AddMarks`) each time a player joins their nest. `adoption` says whether adopted players count, and `pairCooldownHours` stops the same parent and child repeating it for marks.
 
