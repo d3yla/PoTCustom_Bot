@@ -90,7 +90,7 @@ export class Bonuses {
    */
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random }) {
     Object.assign(this, { file, send, log, tell, random });
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -123,7 +123,7 @@ export class Bonuses {
   describe(bonuses) { return Object.entries(bonuses).map(([a, n]) => `${this.label(a)} ${n}`).join(', '); }
 
   #char(cid, body) {
-    const c = (this.state.characters[cid] ??= { stages: [], bonuses: {}, on: {}, log: [] });
+    const c = (this.state.characters[cid] ??= { stages: [], inherited: [], bonuses: {}, on: {}, log: [] });
     if (body) {
       c.player = field(body, 'PlayerName') ?? c.player;
       c.alderonId = field(body, 'PlayerAlderonId') ?? c.alderonId;
@@ -241,14 +241,18 @@ export class Bonuses {
     const cur = this.current(id);
     if (!cur?.c) return;
     const { c } = cur;
-    if (c.nested && Number.isFinite(growth)) {
+    this.#planFresh(c, growth);
+    if ((c.nested || c.freshPlan) && Number.isFinite(growth)) {
       for (const stage of this.cfg.stages) {
         if (growth + 1e-6 < stage.growth || c.stages.includes(stage.name)) continue;
+        // A fresh spawn only rolls at the stages picked for it; a nested creature rolls at all.
+        if (!c.nested && !c.freshPlan.includes(stage.name)) continue;
         // unique: never roll a stat this creature has already inherited.
         // maxInherits: stop rolling once the creature has that many inherits.
         const had = (c.inherited ??= []);
         const pool = (stage.pool ?? []).filter((o) => !this.cfg.unique || !had.includes(o.attribute));
-        const room = this.cfg.maxInherits == null ? Infinity : Math.max(0, this.cfg.maxInherits - had.length);
+        const limit = c.nested ? this.cfg.maxInherits : this.cfg.fresh.inherits;
+        const room = limit == null ? Infinity : Math.max(0, limit - had.length);
         // chance: a stage that only pays out some of the time (0.25 = one creature in four).
         const lucky = stage.chance == null || this.random() < stage.chance;
         const want = lucky ? Math.min(stage.pick === 'all' ? pool.length : (stage.pick ?? 1), room) : 0;
@@ -269,6 +273,26 @@ export class Bonuses {
       await this.#applyFailed(c); // e.g. the RCON connection dropped part-way
       throw e;
     }
+  }
+
+  // Fresh spawns (config: fresh). The first time a creature that is not nested is seen, and
+  // only if it is still young (growth <= fresh.maxGrowth), pick at random which growth stages
+  // will give it an inherit: `fresh.inherits` of the guaranteed stages. Older creatures, and
+  // any seen before this was switched on at a higher growth, get nothing. If the creature
+  // later turns out to be nested, the nested rules take over for the stages it hasn't rolled.
+  #planFresh(c, growth) {
+    const f = this.cfg.fresh;
+    if (!f?.inherits || c.nested || c.freshPlan !== undefined || !Number.isFinite(growth)) return;
+    const names = this.cfg.stages.filter((s) => s.chance == null).map((s) => s.name);
+    c.freshPlan = null;
+    if (growth <= (f.maxGrowth ?? 0.3)) {
+      c.freshPlan = [];
+      while (c.freshPlan.length < Math.min(f.inherits, names.length)) {
+        c.freshPlan.push(names.splice(Math.floor(this.random() * names.length), 1)[0]);
+      }
+      this.log(`bonus: ${c.name} (${c.player}) is a fresh spawn, inherits at ${c.freshPlan.join(', ')}`);
+    }
+    this.save();
   }
 
   // Tell the player, once per spawn, that their bonuses could not be put back. If the
@@ -368,7 +392,7 @@ export class Bonuses {
       const { c } = cur;
 
       if (verb === 'show') {
-        return `${c.name} (${c.dino}) - ${this.describe(c.bonuses) || 'no bonuses'}. Nested - ${c.nested ? 'yes' : 'no'}. Stages - ${c.stages.join(' ') || 'none'}`;
+        return `${c.name} (${c.dino}) - ${this.describe(c.bonuses) || 'no bonuses'}. Nested - ${c.nested ? 'yes' : c.freshPlan ? 'no, fresh spawn' : 'no'}. Stages - ${c.stages.join(' ') || 'none'}`;
       }
       if (verb === 'nest') {
         c.nested ??= { at: new Date().toISOString(), type: 'Admin', parent: by };
@@ -382,7 +406,7 @@ export class Bonuses {
           const now = await this.read(id, attr).catch(() => null);
           if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`);
         }
-        Object.assign(c, { bonuses: {}, on: {}, stages: [], inherited: [], nested: undefined });
+        Object.assign(c, { bonuses: {}, on: {}, stages: [], inherited: [], nested: undefined, freshPlan: null });
         c.log.push({ at: new Date().toISOString(), why: `cleared by ${by}` });
         this.save();
         return `Cleared all bonuses on ${c.name}.`;

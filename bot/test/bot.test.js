@@ -430,3 +430,52 @@ test('adoption: false means adopted players are not nested and get no inherits',
   await b.sweep();
   assert.equal(g.get('MaxHealth'), 150);
 });
+
+test('fresh spawns: 3 inherits at random stages, old creatures get none, nesting upgrades', async () => {
+  const pool = ['MaxHealth', 'MaxStamina', 'SprintingSpeedMultiplier'].map((attribute) => ({ attribute, amount: 1 }));
+  const five = ['Hatchling', 'Juvenile', 'Adolescent', 'Sub Adult', 'Adult'].map((name, i) => ({ name, growth: i * 0.25, pick: 1, pool: [...pool, { attribute: 'CombatWeight', amount: 1 }, { attribute: 'ArmorX', amount: 1 }] }));
+  const stages = [...five, { name: 'Lucky Roll', growth: 1, chance: 1, pool: five[0].pool }];
+  const cfg = { stages, unique: true, maxInherits: 6, fresh: { inherits: 3, maxGrowth: 0.3 } };
+  const mkGame = () => { const g = fakeGame(); const base = g.base; g.base = (a) => (a === 'CombatWeight' || a === 'ArmorX' ? 10 : base(a)); return g; };
+
+  // A young, un-nested creature: exactly 3 of the 5 stages pay, never the lucky roll.
+  for (let run = 0; run < 20; run++) {
+    const g = mkGame();
+    g.growth = 0.26;
+    const b = new Bonuses({ file: tmpBuffFile(), send: g.send, cfg });
+    await b.onEvent(...g.event('PlayerRespawn'));
+    const { c } = b.current(g.BOB);
+    assert.equal(c.freshPlan.length, 3);
+    assert.ok(c.freshPlan.every((n) => n !== 'Lucky Roll'));
+    const early = c.freshPlan.filter((n) => n === 'Hatchling' || n === 'Juvenile').length;
+    assert.equal(c.inherited.length, early, 'stages already passed pay at first spawn');
+    g.growth = 1; g.spawn();
+    await b.sweep();
+    assert.equal(c.inherited.length, 3);
+    assert.equal(new Set(c.inherited).size, 3);
+    assert.deepEqual([...c.stages].sort(), [...c.freshPlan].sort());
+    g.spawn(); await b.sweep(); await b.sweep();
+    assert.equal(c.inherited.length, 3, 'no more than 3, ever');
+  }
+
+  // A creature first seen as an adult is not a fresh spawn.
+  const g = mkGame();
+  g.growth = 1;
+  const b = new Bonuses({ file: tmpBuffFile(), send: g.send, cfg });
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(b.current(g.BOB).c.freshPlan, null);
+  assert.equal(g.mods, 0);
+
+  // A fresh spawn that turns out to be nested gets the full nested set (up to 6, no repeats).
+  const g2 = mkGame();
+  g2.growth = 0;
+  const b2 = new Bonuses({ file: tmpBuffFile(), send: g2.send, cfg });
+  await b2.onEvent(...g2.event('PlayerRespawn'));
+  await b2.onEvent('PlayerJoinNest', { PlayerName: 'Bob', PlayerAlderonId: g2.BOB, CharacterID: 'CHAR1', ParentAlderonId: '111-222-333', ChildAlderonId: g2.BOB, InviteType: 'Baby' });
+  g2.growth = 1; g2.spawn();
+  await b2.sweep();
+  const c2 = b2.current(g2.BOB).c;
+  assert.equal(c2.stages.length, 6);
+  assert.equal(c2.inherited.length, 5, 'pool of 5 different stats is exhausted, never repeated');
+  assert.equal(new Set(c2.inherited).size, 5);
+});

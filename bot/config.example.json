@@ -118,6 +118,10 @@
       "marks": 100,
       "adoption": false,
       "pairCooldownHours": 24
+    },
+    "fresh": {
+      "inherits": 3,
+      "maxGrowth": 0.3
     }
   },
   "commands": {

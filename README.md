@@ -101,6 +101,8 @@ A stat changed with `ModAttr` is lost when a player goes back to character selec
 
 `failMessage` is sent to a player, once per spawn, if their bonuses could not be put back (RCON down, or a stat the bot could not read or change). The bot keeps retrying on every check either way.
 
+**Fresh spawns.** `"fresh": { "inherits": 3, "maxGrowth": 0.3 }` gives creatures that were not hatched in a nest a smaller set: the first time the bot sees one, if its growth is at most `maxGrowth`, it picks `inherits` of the guaranteed stages at random and the creature rolls only at those. Creatures first seen older than that get nothing. No lucky roll.
+
 **Marks for the nest owner.** `"nestReward": { "marks": 100, "adoption": false, "pairCooldownHours": 24 }` gives the parent marks (`AddMarks`) each time a player joins their nest. `adoption` says whether adopted players count, and `pairCooldownHours` stops the same parent and child repeating it for marks.
 
 **Chat.** Anyone: `.inherit` shows what their current creature has. Admins: `.bonus <stat> <amount> <player>`, `.bonus show <player>`, `.bonus nest <player>` (mark as nested by hand), `.bonus clear <player>`.
