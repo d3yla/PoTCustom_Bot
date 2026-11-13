@@ -11,6 +11,7 @@ import { WebhookServer } from './webhook.js';
 import { loadConfig } from './config.js';
 import { CommandRouter, parseChatLine, parseCommand, render, safeText, sanitize } from './commands.js';
 import { Bonuses } from './buffs.js';
+import { skinAdjustment, applySkinPrice } from './skins.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
@@ -120,6 +121,17 @@ if (sniff) {
     });
     log(`Bonuses: ${Object.keys(bonuses.state.characters).length} creatures stored, ${bc.stages.length} growth stages, checking every ${bc.pollSec}s`);
   }
+
+  // ---- custom skin prices (see skins.js) --------------------------------------------
+  onEvent(async (type, body) => {
+    if (!/^playerpurchase$/i.test(type) || !body?.SkinName) return;
+    try {
+      const adj = skinAdjustment(cfg.skinPrices, body);
+      // Unlisted skins are logged too, so the log doubles as a list of real skin names.
+      if (!adj) return log(`skin: ${body.PlayerName} bought ${body.SkinName} (level ${body.UpgradeLevel ?? 1}) for ${body.Cost}, no server price set`);
+      log(await applySkinPrice(adj, { send, tell, label: (k) => cfg.skinPrices.labels?.[k] ?? k }));
+    } catch (e) { log(`skin: price adjust failed: ${e.message}`); }
+  });
 
   onChat(async (chat, via) => {
     const parsed = parseCommand(chat.message, cfg.prefix);

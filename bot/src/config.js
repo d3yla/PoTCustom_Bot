@@ -24,5 +24,6 @@ export function loadConfig(file = process.env.POT_BOT_CONFIG || path.join(root, 
     stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, ...cfg.bonuses,
   };
   cfg.bonuses.file = path.resolve(root, cfg.bonuses.file);
+  cfg.skinPrices = { prices: {}, labels: {}, ...cfg.skinPrices };
   return cfg;
 }

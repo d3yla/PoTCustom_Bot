@@ -108,3 +108,15 @@ A stat changed with `ModAttr` is lost when a player goes back to character selec
 **Chat.** Anyone: `.inherit` shows what their current creature has. Admins: `.bonus <stat> <amount> <player>`, `.bonus show <player>`, `.bonus nest <player>` (mark as nested by hand), `.bonus clear <player>`.
 
 **Rules for stats.** Only use stats that hold still, such as `MaxHealth`, `MaxStamina`, rates and multipliers. A stat that moves during play (`Health`, `Stamina`) can't be tracked. Test a new stat with `.bonus` on one creature before putting it in a pool. Measured on a live server: every growth tick makes the game recalculate all of a dinosaur's stats and drop anything `ModAttr` added, so a creature that is still growing loses its bonuses roughly once a minute and gets them back on the bot's next check (`pollSec`, default 10). Adults don't tick, so their bonuses stay put.
+
+## Custom skin prices
+The game has no setting for skin prices, so the bot corrects the price after the sale. It needs the `PlayerPurchase` webhook. When a listed skin is bought, the bot adds or removes marks so the player ends up paying the server's price, and tells them.
+
+```json
+"skinPrices": {
+  "prices": { "SkinData_Theri_Secretary": 12000, "SkinData_Theri_Default": 0, "SkinData_Rex_Albino": { "1": 20000, "2": 500 } },
+  "labels": { "SkinData_Theri_Secretary": "Secretary" }
+}
+```
+
+A plain number is the price of buying the skin; upgrades keep the game's price unless you list them by upgrade level. `labels` gives the name shown to players. Every purchase is written to the bot log with the skin's internal name, which is how to find the names to put in the list. A price above the game's can't stop a purchase: if the player can't afford the extra, the bot takes what they have.

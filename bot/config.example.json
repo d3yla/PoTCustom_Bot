@@ -181,5 +181,14 @@
       "minArgs": 1,
       "usage": "<message>"
     }
+  },
+  "skinPrices": {
+    "prices": {
+      "SkinData_Theri_Secretary": 12000,
+      "SkinData_Theri_Default": 0
+    },
+    "labels": {
+      "SkinData_Theri_Secretary": "Secretary"
+    }
   }
 }

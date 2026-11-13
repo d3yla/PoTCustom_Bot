@@ -531,3 +531,29 @@ test('fresh.odds weights how many inherits a fresh spawn is dealt', async () => 
   const pct = tally.map((n) => (100 * n) / 3000);
   [17.2, 34.5, 34.5, 13.8].forEach((want, i) => assert.ok(Math.abs(pct[i] - want) < 4, `${i} inherits: ${pct[i]}% vs ${want}%`));
 });
+
+import { skinAdjustment, applySkinPrice } from '../src/skins.js';
+
+test('skin prices: refund, surcharge, upgrades, unlisted, and never more than the player has', async () => {
+  // Shape of a real PlayerPurchase payload.
+  const buy = (extra = {}) => ({ SkinName: 'SkinData_Theri_Secretary', Cost: 7000, UpgradeLevel: 1, CurrentMarks: 85600, PlayerAlderonId: '100-200-300', PlayerName: 'DayDay', ...extra });
+  const cfg = { prices: { skindata_theri_secretary: 12000, SkinData_Theri_Default: 0, SkinData_Rex_Albino: { 1: 20000, 2: 500 } } };
+
+  assert.equal(skinAdjustment(cfg, buy()).delta, 5000);
+  assert.equal(skinAdjustment(cfg, buy({ SkinName: 'SkinData_Theri_Default', Cost: 3000 })).delta, -3000);
+  assert.equal(skinAdjustment(cfg, buy({ UpgradeLevel: 2 })), null, 'a plain price only covers the first purchase');
+  assert.equal(skinAdjustment(cfg, buy({ SkinName: 'SkinData_Rex_Albino', UpgradeLevel: 2, Cost: 2000 })).delta, -1500);
+  assert.equal(skinAdjustment(cfg, buy({ SkinName: 'SkinData_Other' })), null);
+  assert.equal(skinAdjustment({}, buy()), null);
+  const poor = skinAdjustment(cfg, buy({ CurrentMarks: 1200 }));
+  assert.equal(poor.delta, 1200);
+  assert.equal(poor.short, true);
+
+  const sent = []; const told = [];
+  const io = { send: async (c) => { sent.push(c); return ''; }, tell: async (p, t) => told.push(t), label: () => 'Secretary' };
+  assert.match(await applySkinPrice(skinAdjustment(cfg, buy()), io), /server price 12000, charged 5000$/);
+  await applySkinPrice(skinAdjustment(cfg, buy({ SkinName: 'SkinData_Theri_Default', Cost: 3000 })), io);
+  await applySkinPrice(skinAdjustment({ prices: { SkinData_Theri_Secretary: 7000 } }, buy()), io);
+  assert.deepEqual(sent, ['removemarks 100-200-300 5000', 'addmarks 100-200-300 3000']);
+  assert.deepEqual(told, ['Secretary costs 12000 Marks here. 5000 extra Marks charged.', 'Secretary costs 0 Marks here. 3000 Marks refunded.']);
+});
