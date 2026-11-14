@@ -26,7 +26,11 @@
     "labels": {
       "MaxHealth": "Max Health",
       "MaxStamina": "Max Stamina",
-      "DamageMultiplier": "Damage"
+      "DamageMultiplier": "Damage",
+      "CombatWeight": "Combat Weight",
+      "SprintingSpeedMultiplier": "Speed",
+      "BleedingHealRate": "Bleed Heal",
+      "PoisonHealRate": "Poison Heal"
     },
     "caps": {
       "MaxHealth": 500
@@ -38,12 +42,52 @@
         "pick": 1,
         "pool": [
           {
-            "attribute": "MaxStamina",
-            "amount": 10
+            "attribute": "MaxHealth",
+            "tiers": [
+              5,
+              10,
+              15
+            ]
           },
           {
-            "attribute": "MaxHealth",
-            "amount": 50
+            "attribute": "MaxStamina",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "CombatWeight",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "SprintingSpeedMultiplier",
+            "tiers": [
+              2,
+              4,
+              6
+            ]
+          },
+          {
+            "attribute": "BleedingHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "PoisonHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
           }
         ]
       },
@@ -54,9 +98,51 @@
         "pool": [
           {
             "attribute": "MaxHealth",
-            "min": 20,
-            "max": 60,
-            "step": 10
+            "tiers": [
+              5,
+              10,
+              15
+            ]
+          },
+          {
+            "attribute": "MaxStamina",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "CombatWeight",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "SprintingSpeedMultiplier",
+            "tiers": [
+              2,
+              4,
+              6
+            ]
+          },
+          {
+            "attribute": "BleedingHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "PoisonHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
           }
         ]
       },
@@ -67,12 +153,51 @@
         "pool": [
           {
             "attribute": "MaxHealth",
-            "amount": 50,
-            "weight": 3
+            "tiers": [
+              5,
+              10,
+              15
+            ]
           },
           {
             "attribute": "MaxStamina",
-            "amount": 20
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "CombatWeight",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "SprintingSpeedMultiplier",
+            "tiers": [
+              2,
+              4,
+              6
+            ]
+          },
+          {
+            "attribute": "BleedingHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "PoisonHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
           }
         ]
       },
@@ -83,7 +208,51 @@
         "pool": [
           {
             "attribute": "MaxHealth",
-            "amount": 50
+            "tiers": [
+              5,
+              10,
+              15
+            ]
+          },
+          {
+            "attribute": "MaxStamina",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "CombatWeight",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "SprintingSpeedMultiplier",
+            "tiers": [
+              2,
+              4,
+              6
+            ]
+          },
+          {
+            "attribute": "BleedingHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "PoisonHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
           }
         ]
       },
@@ -94,7 +263,51 @@
         "pool": [
           {
             "attribute": "MaxHealth",
-            "amount": 100
+            "tiers": [
+              5,
+              10,
+              15
+            ]
+          },
+          {
+            "attribute": "MaxStamina",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "CombatWeight",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "SprintingSpeedMultiplier",
+            "tiers": [
+              2,
+              4,
+              6
+            ]
+          },
+          {
+            "attribute": "BleedingHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "PoisonHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
           }
         ]
       },
@@ -107,7 +320,51 @@
         "pool": [
           {
             "attribute": "MaxHealth",
-            "amount": 100
+            "tiers": [
+              5,
+              10,
+              15
+            ]
+          },
+          {
+            "attribute": "MaxStamina",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "CombatWeight",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "SprintingSpeedMultiplier",
+            "tiers": [
+              2,
+              4,
+              6
+            ]
+          },
+          {
+            "attribute": "BleedingHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
+          },
+          {
+            "attribute": "PoisonHealRate",
+            "tiers": [
+              5,
+              8,
+              12
+            ]
           }
         ],
         "failText": "Reroll luck failed! Better luck next time!"

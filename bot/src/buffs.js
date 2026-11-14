@@ -62,8 +62,8 @@ const field = (o, name) => {
 
 /**
  * Roll one stage's inherits. Pure given `random`.
- * stage: { pick: number | "all", pool: [{ attribute, amount } | { attribute, min, max, step }, weight?] }
- * Returns [{ attribute, amount }].
+ * stage: { pick: number | "all", pool: [{ attribute, amount } | { attribute, min, max, step } | { attribute, tiers: [5, 10, 15] }, weight?] }
+ * Returns [{ attribute, amount }] or, for tiered entries, [{ attribute, percent, tier }].
  */
 export function rollStage(stage, random = Math.random) {
   const pool = [...(stage.pool ?? [])];
@@ -75,6 +75,16 @@ export function rollStage(stage, random = Math.random) {
     let i = pool.findIndex((o) => (r -= (o.weight ?? 1)) < 0);
     if (i < 0) i = pool.length - 1;
     const [o] = pool.splice(i, 1);
+    if (o.tiers) {
+      // Tiered inherit: "+1 / +2 / +3 Max Health", each tier a percentage of the creature's
+      // own stat. tierWeights makes some tiers rarer; without it they are equally likely.
+      const w = o.tierWeights ?? o.tiers.map(() => 1);
+      let rt = random() * w.reduce((a, b) => a + b, 0);
+      let ti = w.findIndex((x) => (rt -= x) < 0);
+      if (ti < 0) ti = o.tiers.length - 1;
+      picks.push({ attribute: o.attribute, percent: o.tiers[ti], tier: ti + 1 });
+      continue;
+    }
     let amount = o.amount;
     if (amount == null) {
       const step = o.step ?? (Number.isInteger(o.min) && Number.isInteger(o.max) ? 1 : 0.01);
@@ -124,6 +134,12 @@ export class Bonuses {
 
   label(attr) { return this.cfg.labels[attr] ?? attr; }
   describe(bonuses) { return Object.entries(bonuses).map(([a, n]) => `${this.label(a)} ${n}`).join(', '); }
+  tierText(attr, tier, percent) { return `+${tier} ${this.label(attr)} (+${percent}%)`; }
+  /** Everything permanent on a creature, as text: tiered inherits first, then flat bonuses. */
+  inherits(c) {
+    const tiered = Object.entries(c.percent ?? {}).map(([a, p]) => this.tierText(a, c.tier?.[a] ?? '?', p));
+    return [...tiered, this.describe(c.bonuses)].filter(Boolean).join(', ');
+  }
 
   #char(cid, body) {
     const c = (this.state.characters[cid] ??= { stages: [], inherited: [], bonuses: {}, on: {}, log: [] });
@@ -253,8 +269,8 @@ export class Bonuses {
       const now = await this.read(id, attr).catch(() => null);
       if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`).catch(() => {});
     }
-    if (c.stages.length || Object.keys(c.bonuses).length) c.log.push({ at: new Date().toISOString(), why: 'hatched again, previous inherits dropped', had: { ...c.bonuses } });
-    Object.assign(c, { bonuses: {}, on: {}, stages: [], inherited: [], life: {}, aliveMs: 0, survivedCount: 0, freshPlan: null, nested: nest });
+    if (c.stages.length || Object.keys(c.bonuses).length) c.log.push({ at: new Date().toISOString(), why: 'hatched again, previous inherits dropped', had: { ...c.bonuses, ...Object.fromEntries(Object.entries(c.percent ?? {}).map(([k, v]) => [`${k}%`, v])) } });
+    Object.assign(c, { bonuses: {}, percent: {}, tier: {}, on: {}, stages: [], inherited: [], life: {}, aliveMs: 0, survivedCount: 0, freshPlan: null, nested: nest });
   }
 
   // ---- stages and applying --------------------------------------------------------
@@ -285,12 +301,17 @@ export class Bonuses {
         // chance: a stage that only pays out some of the time (0.25 = one creature in four).
         const lucky = stage.chance == null || this.random() < stage.chance;
         const want = lucky ? Math.min(stage.pick === 'all' ? pool.length : (stage.pick ?? 1), room) : 0;
-        const picks = rollStage({ pool, pick: want }, this.random).map((p) => ({ ...p, amount: this.#grant(c, p.attribute, p.amount) })).filter((p) => p.amount);
+        const picks = rollStage({ pool, pick: want }, this.random).map((p) => {
+          if (p.percent == null) return { ...p, amount: this.#grant(c, p.attribute, p.amount) };
+          (c.percent ??= {})[p.attribute] = p.percent;
+          (c.tier ??= {})[p.attribute] = p.tier;
+          return p;
+        }).filter((p) => p.amount || p.percent);
         had.push(...picks.map((p) => p.attribute));
         c.stages.push(stage.name);
         c.log.push({ at: new Date().toISOString(), why: stage.name, picks });
         this.save();
-        const got = this.describe(Object.fromEntries(picks.map((p) => [p.attribute, p.amount])));
+        const got = picks.map((p) => (p.percent != null ? this.tierText(p.attribute, p.tier, p.percent) : `${this.label(p.attribute)} ${p.amount}`)).join(', ');
         this.log(`bonus: ${c.name} (${c.player}) reached ${stage.name}: ${got || 'nothing'}`);
         if (!lucky && stage.failText && c.player) await this.tell(c.player, stage.failText).catch(() => {});
         if (got && c.player) await this.tell(c.player, `${c.name} ${stage.text ?? `reached ${stage.name} and inherited`} - ${got}`).catch(() => {});
@@ -356,23 +377,33 @@ export class Bonuses {
   async #apply(id, c) {
     const fresh = c.fresh;
     let failed = false;
-    for (const [attr, total] of Object.entries(this.#totals(c))) {
-      if (!total) continue;
+    for (const [attr, t] of Object.entries(this.#totals(c))) {
+      if (!t.flat && !t.pct) continue;
       const cur = await this.read(id, attr);
       if (cur == null) { this.#warn(`${id}|${attr}`, `bonus: can't read ${attr} for ${c.player ?? id}`); failed = true; continue; }
       const on = c.on[attr];
-      const near = (a, b) => Math.abs(a - b) <= Math.max(1e-6, Math.abs(total) * 0.2);
+      // A percentage is always of the creature's own stat (the value before we touch it), so
+      // it grows with the creature: after each growth tick it is worked out again.
+      const want = (base) => round(t.flat + (base * t.pct) / 100);
+      const size = Math.abs(on ? on.amount : want(cur));
+      const near = (a, b) => Math.abs(a - b) <= Math.max(1e-6, size * 0.2);
       let add;
+      let base;
+      let total;
       if (on && near(cur, on.value)) {
+        base = on.base;
+        total = want(base);
         if (Math.abs(total - on.amount) < 1e-9) continue; // in place
         add = round(total - on.amount); // earned more since it was applied
       } else if (!on || fresh || near(cur, on.base) || this.cfg.reapply !== 'spawn') {
-        add = total; // not on this dinosaur
+        base = cur;
+        total = add = want(cur); // not on this dinosaur
       } else {
         this.#warn(`${id}|${attr}|${cur}`, `bonus: ${c.name} ${attr} is ${cur}, expected ${on.value} or ${on.base}; leaving it alone`);
         failed = true;
         continue;
       }
+      if (!add) continue;
       await this.send(`modattr ${id} ${attr} ${add}`);
       const after = await this.read(id, attr);
       if (after == null || Math.abs(after - cur) < Math.abs(add) * 0.2) {
@@ -380,7 +411,7 @@ export class Bonuses {
         failed = true;
         continue;
       }
-      c.on[attr] = add === total ? { amount: total, base: cur, value: after } : { amount: total, base: on.base, value: after };
+      c.on[attr] = { amount: total, base, value: after };
       // Re-adding after a growth tick happens all the time; only log the first time per spawn.
       if (!on || fresh || add !== total) this.log(`bonus: ${c.name} (${c.player}) ${attr} ${cur} -> ${after}`);
     }
@@ -392,8 +423,11 @@ export class Bonuses {
   // Everything that should be on the creature: permanent bonuses (inherits, admin grants)
   // plus what it has earned this life by surviving, which is lost when it dies.
   #totals(c) {
-    const t = { ...c.bonuses };
-    for (const [attr, n] of Object.entries(c.life ?? {})) t[attr] = round((t[attr] ?? 0) + n);
+    const t = {};
+    const slot = (attr) => (t[attr] ??= { flat: 0, pct: 0 });
+    for (const [attr, n] of Object.entries(c.bonuses)) slot(attr).flat = round(slot(attr).flat + n);
+    for (const [attr, n] of Object.entries(c.life ?? {})) slot(attr).flat = round(slot(attr).flat + n);
+    for (const [attr, p] of Object.entries(c.percent ?? {})) slot(attr).pct += p;
     return t;
   }
 
@@ -522,7 +556,7 @@ export class Bonuses {
     const cur = id && this.current(id);
     if (!cur?.c) return 'Spawn in first, then try again.';
     const { c } = cur;
-    const list = this.describe(c.bonuses);
+    const list = this.inherits(c);
     return list ? `${c.name} has inherited - ${list}` : `${c.name} has no inherited bonuses${c.nested ? ' yet' : ''}.`;
   }
 
@@ -554,7 +588,7 @@ export class Bonuses {
       const { c } = cur;
 
       if (verb === 'show') {
-        return `${c.name} (${c.dino}) - ${this.describe(c.bonuses) || 'no bonuses'}. Nested - ${c.nested ? 'yes' : c.freshPlan ? 'no, fresh spawn' : 'no'}. Stages - ${c.stages.join(' ') || 'none'}`;
+        return `${c.name} (${c.dino}) - ${this.inherits(c) || 'no bonuses'}. Nested - ${c.nested ? 'yes' : c.freshPlan ? 'no, fresh spawn' : 'no'}. Stages - ${c.stages.join(' ') || 'none'}`;
       }
       if (verb === 'nest') {
         c.nested ??= { at: new Date().toISOString(), type: 'Admin', parent: by };
@@ -568,7 +602,7 @@ export class Bonuses {
           const now = await this.read(id, attr).catch(() => null);
           if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`);
         }
-        Object.assign(c, { bonuses: {}, on: {}, stages: [], inherited: [], nested: undefined, freshPlan: null });
+        Object.assign(c, { bonuses: {}, percent: {}, tier: {}, on: {}, stages: [], inherited: [], nested: undefined, freshPlan: null });
         c.log.push({ at: new Date().toISOString(), why: `cleared by ${by}` });
         this.save();
         return `Cleared all bonuses on ${c.name}.`;
@@ -582,7 +616,7 @@ export class Bonuses {
       if (!added) return `${c.name} is at the cap for ${this.label(attr)}.`;
       c.log.push({ at: new Date().toISOString(), why: `admin ${by ?? ''}`.trim(), picks: [{ attribute: attr, amount: added }] });
       await this.#apply(id, c);
-      const ok = c.on[attr] && Math.abs(c.on[attr].amount - c.bonuses[attr]) < 1e-9;
+      const ok = !!c.on[attr] && Math.abs(c.on[attr].value - (await this.read(id, attr).catch(() => NaN))) < 1e-3;
       return ok ? `${c.name} gained ${this.label(attr)} ${added}, permanently.` : `Saved ${this.label(attr)} ${added} for ${c.name}, but it didn't apply yet. Check the bot log.`;
     });
   }

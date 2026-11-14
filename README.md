@@ -97,6 +97,8 @@ A stat changed with `ModAttr` is lost when a player goes back to character selec
 }
 ```
 
+A pool entry can also be tiered: `{ "attribute": "MaxHealth", "tiers": [5, 10, 15] }` rolls "+1", "+2" or "+3 Max Health", worth that percentage of the creature's own stat (so it grows with the creature). Tiers are equally likely unless `tierWeights` is given.
+
 `pick` is how many different entries a stage gives (`"all"` for every one). An entry has a fixed `amount` or a random `min`..`max`; `weight` makes it more likely. `caps` limits a creature's total per stat. A stage with `"chance": 0.25` only pays out for one creature in four (rolled once per creature); `text` replaces the "reached X and inherited" wording in the player's message, and `failText` is sent to creatures that miss. `"unique": true` stops a creature inheriting the same stat twice, and `"maxInherits": 6` stops rolling once it has that many.
 
 `failMessage` is sent to a player, once per spawn, if their bonuses could not be put back (RCON down, or a stat the bot could not read or change). The bot keeps retrying on every check either way.

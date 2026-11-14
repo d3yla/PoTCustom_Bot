@@ -984,3 +984,44 @@ test('role panels: one button per role, click toggles, only listed roles', async
   assert.equal(calls.filter((c) => /give|take/.test(c)).length, 2);
   assert.equal(await rp.handle({ type: 2, data: { name: 'link' } }), false);
 });
+
+test('tiered inherits: +1/+2/+3 as a percentage of the creature\'s own stat, recalculated as it grows', async () => {
+  const pool = [{ attribute: 'MaxHealth', tiers: [5, 10, 15] }];
+  assert.deepEqual(rollStage({ pool }, () => 0), [{ attribute: 'MaxHealth', percent: 5, tier: 1 }]);
+  assert.deepEqual(rollStage({ pool }, () => 0.99), [{ attribute: 'MaxHealth', percent: 15, tier: 3 }]);
+  assert.deepEqual(rollStage({ pool: [{ attribute: 'MaxHealth', tiers: [5, 10, 15], tierWeights: [0, 1, 0] }] }), [{ attribute: 'MaxHealth', percent: 10, tier: 2 }]);
+
+  const g = fakeGame();
+  const told = [];
+  const stages = [
+    { name: 'Hatchling', growth: 0, pick: 1, pool: [{ attribute: 'MaxHealth', tiers: [5, 10, 15] }] },
+    { name: 'Juvenile', growth: 0.25, pick: 1, pool: [{ attribute: 'MaxHealth', tiers: [5, 10, 15] }, { attribute: 'MaxStamina', tiers: [5, 8, 12] }] },
+  ];
+  const b = new Bonuses({ file: tmpBuffFile(), send: g.send, tell: async (p, t) => told.push(t), random: () => 0.5, cfg: { stages, unique: true, labels: { MaxHealth: 'Max Health', MaxStamina: 'Max Stamina' } } });
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.admin(['nest', 'Bob']);
+  assert.equal(g.get('MaxHealth'), 110, 'base 100 + 10%');
+  assert.equal(told.at(-1), 'Rexy reached Hatchling and inherited - +2 Max Health (+10%)');
+  assert.equal(b.mine(g.BOB), 'Rexy has inherited - +2 Max Health (+10%)');
+  await b.sweep(); await b.sweep();
+  assert.equal(g.mods, 1);
+
+  g.growth = 0.5; g.spawn(); // base health is now 300
+  await b.sweep();
+  assert.equal(g.get('MaxHealth'), 330, '10% of the new, bigger base');
+  assert.equal(g.get('MaxStamina'), 54, 'Juvenile rolled the other stat: 8% of 50');
+  assert.match(b.mine(g.BOB), /\+2 Max Health \(\+10%\), \+2 Max Stamina \(\+8%\)/);
+
+  await b.onEvent(...g.event('PlayerLeave'));
+  g.spawn();
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(g.get('MaxHealth'), 330);
+  assert.equal(g.get('MaxStamina'), 54);
+
+  // A flat admin bonus on the same stat stacks with the percentage.
+  await b.admin(['MaxHealth', '20', 'Bob']);
+  assert.equal(g.get('MaxHealth'), 350);
+  g.growth = 1; g.spawn();
+  await b.sweep();
+  assert.equal(g.get('MaxHealth'), 500 + 50 + 20);
+});
