@@ -696,7 +696,7 @@
       {
         "name": "Adult",
         "growth": 1,
-        "pick": 1,
+        "pick": 2,
         "pool": [
           {
             "attribute": "MaxHealth",
@@ -885,10 +885,10 @@
     "survival": {
       "role": "Survivalist",
       "roleHours": 10,
-      "firstHours": 1,
-      "everyHours": 1,
+      "firstHours": 5,
+      "everyHours": 5,
       "attribute": "DamageMultiplier",
-      "amount": 0.01,
+      "amount": 0.05,
       "text": "Ability damage is now +{total}%.",
       "textScale": 100,
       "maxBonus": 0.05

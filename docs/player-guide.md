@@ -34,9 +34,9 @@ Being hatched from another player's nest is the best start a creature can have.
 | Juvenile | 1 random inherit |
 | Adolescent | 1 random inherit |
 | Sub Adult | 1 random inherit |
-| Adult | 1 random inherit |
+| Adult | 2 random inherits |
 
-- **One inherit per growth stage**, each a different stat.
+- **One inherit per growth stage, and two at Adult: 6 in total**, each a different stat.
 - There are no bonus rolls.
 
 **For the parent:** you earn **100 Marks** for each player who hatches from your nest. The same parent and hatchling pair pays out once every hour.
@@ -55,7 +55,7 @@ A brand-new creature that wasn't nested gets a smaller, luck-based set.
 
 | | Nested | Fresh spawn |
 | --- | --- | --- |
-| Inherits | One per growth stage | 0 to 3, by luck |
+| Inherits | 6 (two at Adult) | 0 to 3, by luck |
 | Stages | Hatchling to Adult | Juvenile to Adult |
 
 ## Keeping and re-rolling inherits
@@ -72,9 +72,9 @@ A brand-new creature that wasn't nested gets a smaller, luck-based set.
 
 Stay alive and your creature hits harder.
 
-- **+1% ability damage for every hour survived**, up to a maximum of **+5%** at 5 hours. This is separate from the Ability Damage inherit and adds to it.
+- Survive **5 hours** on a creature and it gains **+5% ability damage**. This is separate from the Ability Damage inherit and adds to it.
 - The clock only runs while you are spawned in as that creature. Logging out pauses it, and nothing is earned while you're offline.
-- **Dying removes the damage bonus and resets the clock to zero.** Your inherits are not affected.
+- **Dying removes the bonus and resets that creature's clock to zero.** Your inherits are not affected.
 
 ## Roles
 

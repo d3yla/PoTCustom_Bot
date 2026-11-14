@@ -127,8 +127,8 @@ A plain number is the price of buying the skin; upgrades keep the game's price u
 Under `bonuses`:
 
 ```json
-"survival": { "role": "Survivalist", "roleHours": 10, "firstHours": 1, "everyHours": 1,
-              "attribute": "DamageMultiplier", "amount": 0.01, "maxBonus": 0.05,
+"survival": { "role": "Survivalist", "roleHours": 10, "firstHours": 5, "everyHours": 5,
+              "attribute": "DamageMultiplier", "amount": 0.05, "maxBonus": 0.05,
               "text": "Ability damage is now +{total}%.", "textScale": 100 }
 ```
 
