@@ -72,7 +72,7 @@ A brand-new creature that wasn't nested gets a smaller, luck-based set.
 
 Stay alive and your creature hits harder.
 
-- Survive **5 hours** on a creature and it gains **+5% ability damage**. This is separate from the Ability Damage inherit and adds to it.
+- Survive **5 hours** on a creature and it gains **+1% ability damage**. This is separate from the Ability Damage inherit and adds to it.
 - The clock only runs while you are spawned in as that creature. Logging out pauses it, and nothing is earned while you're offline.
 - **Dying removes the bonus and resets that creature's clock to zero.** Your inherits are not affected.
 

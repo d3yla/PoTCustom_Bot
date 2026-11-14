@@ -109,7 +109,7 @@ A pool entry can also be tiered: `{ "attribute": "MaxHealth", "tiers": [5, 10, 1
 
 **Chat.** Anyone: `.inherit` shows what their current creature has. Admins: `.bonus <stat> <amount> <player>`, `.bonus show <player>`, `.bonus nest <player>` (mark as nested by hand), `.bonus clear <player>`.
 
-**Rules for stats.** Only use stats that hold still, such as `MaxHealth`, `MaxStamina`, rates and multipliers. A stat that moves during play (`Health`, `Stamina`) can't be tracked. Test a new stat with `.bonus` on one creature before putting it in a pool. Measured on a live server: every growth tick makes the game recalculate all of a dinosaur's stats and drop anything `ModAttr` added, so a creature that is still growing loses its bonuses roughly once a minute and gets them back on the bot's next check (`pollSec`, default 10). Adults don't tick, so their bonuses stay put.
+**How bonuses are kept on (measured on a live server).** `GetAttr` returns a stat as it is right now, and the game multiplies some stats by what the creature is doing: a bleed heal rate reads a quarter of its usual value while the creature runs. `ModAttr` and `SetAttr` change the underlying value. Every rebuild of a dinosaur (spawn, each growth tick, about once a minute while growing) resets all stats and drops whatever `ModAttr` added. So the bot does not judge by a stat's value. It leaves two tiny markers (+0.0137) on stats that hold still (`canaries`, default `CombatWeight` and `MaxStamina`): markers present means nothing was rebuilt and nothing is touched; both gone means a rebuild, so every bonus is added once and the markers are replaced. Percentages are taken from the stat's underlying value, which the bot works out from how far the reading moves when it adds the bonus. To remove a bonus the bot uses `SetAttr` back to the recorded value, because the game refuses to lower some stats with a negative `ModAttr`.
 
 ## Custom skin prices
 The game has no setting for skin prices, so the bot corrects the price after the sale. It needs the `PlayerPurchase` webhook. When a listed skin is bought, the bot adds or removes marks so the player ends up paying the server's price, and tells them.
@@ -128,7 +128,7 @@ Under `bonuses`:
 
 ```json
 "survival": { "role": "Survivalist", "roleHours": 10, "firstHours": 5, "everyHours": 5,
-              "attribute": "DamageMultiplier", "amount": 0.05, "maxBonus": 0.05,
+              "attribute": "DamageMultiplier", "amount": 0.01, "maxBonus": 0.01,
               "text": "Ability damage is now +{total}%.", "textScale": 100 }
 ```
 

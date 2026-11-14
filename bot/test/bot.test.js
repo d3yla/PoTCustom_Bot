@@ -195,19 +195,26 @@ test('rollStage picks from the pool without repeats', () => {
 // A pretend game: one player, stats that reset to the creature's base on every spawn.
 function fakeGame() {
   const BOB = '123-456-789';
-  const g = { BOB, mods: 0, online: true, growth: 0, base: (attr) => ({ MaxHealth: 100 + 400 * g.growth, MaxStamina: 50, SprintingSpeedMultiplier: 1 }[attr]), stats: {} };
-  g.spawn = () => { g.stats = {}; };
-  g.get = (attr) => g.stats[attr] ?? g.base(attr);
+  // mult: what the game multiplies a stat by right now (heal rates drop while running).
+  const g = { BOB, mods: 0, online: true, growth: 0, stats: {}, marks: {}, mult: {},
+    base: (attr) => ({ MaxHealth: 100 + 400 * g.growth, MaxStamina: 50, CombatWeight: 1000 + 4000 * g.growth, SprintingSpeedMultiplier: 1 }[attr]) };
+  g.spawn = () => { g.stats = {}; g.marks = {}; };        // the game rebuilds the dinosaur
+  g.raw = (attr) => g.stats[attr] ?? g.base(attr);        // underlying value, without the bot's marker
+  g.get = (attr) => Math.round(g.raw(attr) * 1e6) / 1e6;  // what tests compare against
   g.send = async (cmd) => {
     const [name, id, attr, value] = cmd.split(' ');
     const line = `Name: Bob / AGID: ${BOB} / Dinosaur: Rex / Role: None / Marks: 0 / Growth: ${g.growth} / Location: (X=1 Y=2 Z=3)`;
     if (name === 'playerinfoall') return g.online ? `Total Players: 1. \n${line}` : 'Total Players: 0. ';
     if (name === 'playerinfo') return g.online && (id === BOB || id === 'Bob') ? line : `No player with the username '${id}'.`;
     if (!g.online || id !== BOB) return `No player with the username '${id}'.`;
-    if (g.base(attr) === undefined) return 'Incorrect Syntax, type /help.';
-    if (name === 'getattr') return `(${cmd}): Property ${attr.toLowerCase()} is ${g.get(attr)}.`;
-    if (name === 'modattr') { g.stats[attr] = g.get(attr) + Number(value); g.mods++; return `Property modified by ${value}.`; }
-    if (name === 'setattr') { g.stats[attr] = Number(value); return 'Property set.'; }
+    if (g.base(attr) === undefined) return `Property '${attr.toLowerCase()}' does not exist.`;
+    if (name === 'getattr') return `(${cmd}): Property ${attr.toLowerCase()} is ${Math.round((g.raw(attr) + (g.marks[attr] ?? 0)) * (g.mult[attr] ?? 1) * 1e6) / 1e6}.`;
+    if (name === 'modattr') {
+      if (value === '0.0137') g.marks[attr] = (g.marks[attr] ?? 0) + 0.0137; // the bot's marker: kept apart so tests see clean numbers
+      else { g.stats[attr] = g.raw(attr) + Number(value); g.mods++; }
+      return `Property modified by ${value}.`;
+    }
+    if (name === 'setattr') { g.stats[attr] = Number(value) - (g.marks[attr] ?? 0); return 'Property set.'; } // the value set includes any marker
     return '';
   };
   g.event = (type, extra = {}) => [type, { PlayerName: 'Bob', PlayerAlderonId: BOB, CharacterID: 'CHAR1', CharacterName: 'Rexy', DinosaurType: 'Rex', DinosaurGrowth: g.growth, ...extra }];
@@ -1044,4 +1051,41 @@ test('tier odds 60/35/5 come out as asked', () => {
   const tally = [0, 0, 0];
   for (let i = 0; i < 20000; i++) tally[rollStage({ pool: [{ attribute: 'A', tiers: [5, 8, 15], tierWeights: [60, 35, 5] }] })[0].tier - 1]++;
   [60, 35, 5].forEach((want, i) => assert.ok(Math.abs(tally[i] / 200 - want) < 2, `tier ${i + 1}: ${tally[i] / 200}%`));
+});
+
+test('stats that move during play never cause a bonus to be added twice', async () => {
+  const g = fakeGame();
+  const base = g.base; g.base = (a) => (a === 'BleedingHealRate' ? 0.032 : base(a));
+  const stages = [{ name: 'Hatchling', growth: 0, pick: 'all', pool: [{ attribute: 'BleedingHealRate', tiers: [5, 8, 15] }, { attribute: 'MaxHealth', tiers: [5, 10, 15] }] }];
+  const b = new Bonuses({ file: tmpBuffFile(), send: g.send, random: () => 0, cfg: { stages } });
+
+  // Hatches while running: bleed heal reads a quarter of its real value.
+  g.mult.BleedingHealRate = 0.25;
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.admin(['nest', 'Bob']);
+  assert.equal(g.get('BleedingHealRate'), 0.0336, '5% of the true 0.032, not of the 0.008 on screen');
+  assert.equal(g.get('MaxHealth'), 105);
+  const mods = g.mods;
+
+  // Stops, rests, runs again: the reading swings, the bot must not touch anything.
+  for (const m of [1, 2, 0.25, 0.5, 1]) { g.mult.BleedingHealRate = m; await b.sweep(); await b.sweep(); }
+  assert.equal(g.mods, mods);
+  assert.equal(g.get('BleedingHealRate'), 0.0336);
+
+  // A buff changes one of the marker stats on its own: still not a rebuild.
+  g.stats.MaxStamina = 80;
+  await b.sweep();
+  assert.equal(g.mods, mods);
+
+  // A real rebuild (growth tick) while resting at double rate: bonuses go back on, once, exact.
+  g.mult.BleedingHealRate = 2;
+  g.growth = 0.1; g.spawn();
+  await b.sweep(); await b.sweep(); await b.sweep();
+  assert.equal(g.get('BleedingHealRate'), 0.0336);
+  assert.equal(g.get('MaxHealth'), 140 * 1.05);
+
+  // Cleared by an admin: everything comes off.
+  await b.admin(['clear', 'Bob']);
+  assert.equal(g.get('BleedingHealRate'), 0.032);
+  assert.equal(g.get('MaxHealth'), 140);
 });

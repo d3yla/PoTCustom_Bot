@@ -24,6 +24,7 @@
 import fs from 'node:fs';
 
 export const AGID = /\b\d{3}-\d{3}-\d{3}\b/g;
+const MARK = 0.0137; // size of the marker left on the canary stats
 const isId = (s) => /^\d{3}-\d{3}-\d{3}$/.test(String(s));
 const round = (n) => Math.round(n * 1e6) / 1e6;
 
@@ -103,7 +104,7 @@ export class Bonuses {
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random, now = Date.now }) {
     Object.assign(this, { file, send, log, tell, random, now });
     this.lastTick = null;
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, quests: null, ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, quests: null, canaries: ['CombatWeight', 'MaxStamina'], ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -196,6 +197,7 @@ export class Bonuses {
         this.state.active[id] = cid;
         const c = this.#char(cid, body);
         c.fresh = true; // a newly spawned dinosaur has the game's own stats
+        c.quiet = false;
         c.failTold = false;
         const nest = this.state.pendingNest[id];
         if (nest && this.#isNewborn(growth)) {
@@ -266,10 +268,7 @@ export class Bonuses {
   // not a new record. Everything the creature had earned is dropped (inherits, stage history,
   // survival streak) and it begins again as a nested hatchling with fresh rolls.
   async #rebirth(id, c, nest) {
-    for (const [attr, on] of Object.entries(c.on ?? {})) {
-      const now = await this.read(id, attr).catch(() => null);
-      if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`).catch(() => {});
-    }
+    await this.#strip(id, c);
     if (c.stages.length || Object.keys(c.bonuses).length) c.log.push({ at: new Date().toISOString(), why: 'hatched again, previous inherits dropped', had: { ...c.bonuses, ...Object.fromEntries(Object.entries(c.percent ?? {}).map(([k, v]) => [`${k}%`, v])) } });
     Object.assign(c, { bonuses: {}, percent: {}, tier: {}, on: {}, stages: [], inherited: [], life: {}, aliveMs: 0, survivedCount: 0, freshPlan: null, nested: nest });
   }
@@ -374,51 +373,108 @@ export class Bonuses {
     return round(total - had);
   }
 
+  // ---- putting bonuses on the live dinosaur ----------------------------------------
+  //
+  // What a live server taught us:
+  //   - GetAttr returns the stat as it is right now, and for several stats (heal rates,
+  //     recovery rates) the game multiplies it by what the creature is doing: a bleed heal
+  //     rate reads a quarter of its usual value while the creature runs. ModAttr and SetAttr
+  //     change the underlying value, before that multiplier.
+  //   - Whenever the game rebuilds a dinosaur (spawn, every growth tick) all stats go back to
+  //     their own values and everything ModAttr added is gone.
+  //
+  // So a stat's value can't tell us whether our bonus is still on it. Instead the bot leaves
+  // two tiny markers (+0.0137) on stats that never move in play (config: canaries). Markers
+  // still there = nothing was rebuilt = leave every stat alone, apart from adding anything
+  // newly earned. Both markers gone = the dinosaur was rebuilt = add every bonus once and put
+  // the markers back. One marker changed on its own is treated as a buff, not a rebuild.
+  //
+  // Percentages are of the creature's resting value. To get that while a multiplier is
+  // active, the bot adds the bonus worked out from the current reading, sees how much the
+  // reading actually moved, and from that ratio knows the multiplier and corrects the amount.
+
+  // true = rebuilt (or never marked), false = untouched, null = could not tell.
+  async #rebuilt(id, c) {
+    if (!c.canary) return true;
+    let changed = 0;
+    for (const [attr, was] of Object.entries(c.canary)) {
+      const cur = await this.read(id, attr);
+      if (cur == null) return null;
+      if (Math.abs(cur - was) > MARK / 3) changed++;
+    }
+    return changed === Object.keys(c.canary).length;
+  }
+
+  async #mark(id, c) {
+    c.canary = {};
+    for (const attr of this.cfg.canaries) {
+      await this.send(`modattr ${id} ${attr} ${MARK}`);
+      const v = await this.read(id, attr);
+      if (v != null) c.canary[attr] = v;
+    }
+    if (!Object.keys(c.canary).length) c.canary = null;
+  }
+
   // Returns true if any bonus could not be put on.
   async #apply(id, c) {
-    const fresh = c.fresh;
+    const totals = Object.entries(this.#totals(c)).filter(([, t]) => t.flat || t.pct);
+    if (!totals.length) { if (c.canary || Object.keys(c.on ?? {}).length) { c.canary = null; c.on = {}; this.save(); } return false; }
+    const rebuilt = await this.#rebuilt(id, c);
+    if (rebuilt === null) { this.#warn(`${id}|canary`, `bonus: can't read ${c.player ?? id}'s stats right now`); return true; }
+    if (rebuilt) c.on = {};
     let failed = false;
-    for (const [attr, t] of Object.entries(this.#totals(c))) {
-      if (!t.flat && !t.pct) continue;
-      const cur = await this.read(id, attr);
-      if (cur == null) { this.#warn(`${id}|${attr}`, `bonus: can't read ${attr} for ${c.player ?? id}`); failed = true; continue; }
+    for (const [attr, t] of totals) {
       const on = c.on[attr];
-      // A percentage is always of the creature's own stat (the value before we touch it), so
-      // it grows with the creature: after each growth tick it is worked out again.
-      const want = (base) => round(t.flat + (base * t.pct) / 100);
-      const size = Math.abs(on ? on.amount : want(cur));
-      const near = (a, b) => Math.abs(a - b) <= Math.max(1e-6, size * 0.2);
-      let add;
-      let base;
-      let total;
-      if (on && near(cur, on.value)) {
-        base = on.base;
-        total = want(base);
-        if (Math.abs(total - on.amount) < 1e-9) continue; // in place
-        add = round(total - on.amount); // earned more since it was applied
-      } else if (!on || fresh || near(cur, on.base) || this.cfg.reapply !== 'spawn') {
-        base = cur;
-        total = add = want(cur); // not on this dinosaur
-      } else {
-        this.#warn(`${id}|${attr}|${cur}`, `bonus: ${c.name} ${attr} is ${cur}, expected ${on.value} or ${on.base}; leaving it alone`);
-        failed = true;
+      if (on) {
+        // Still on from before: only add what has been earned since.
+        const total = round(t.flat + (on.base * t.pct) / 100);
+        const add = round(total - on.amount);
+        if (Math.abs(add) < 1e-9) continue;
+        await this.send(`modattr ${id} ${attr} ${add}`);
+        on.amount = total;
+        this.log(`bonus: ${c.name} (${c.player}) ${attr} +${add} more, now +${total}`);
         continue;
       }
-      if (!add) continue;
-      await this.send(`modattr ${id} ${attr} ${add}`);
+      const before = await this.read(id, attr);
+      if (before == null) { this.#warn(`${id}|${attr}`, `bonus: can't read ${attr} for ${c.player ?? id}`); failed = true; continue; }
+      let total = round(t.flat + (before * t.pct) / 100);
+      let base = before;
+      if (!total) continue;
+      await this.send(`modattr ${id} ${attr} ${total}`);
       const after = await this.read(id, attr);
-      if (after == null || Math.abs(after - cur) < Math.abs(add) * 0.2) {
-        this.log(`bonus: ModAttr ${attr} ${add} had no effect for ${c.name} (now ${after ?? 'unreadable'})`);
+      if (after == null || Math.abs(after - before) < Math.abs(total) * 1e-3) {
+        this.log(`bonus: ModAttr ${attr} ${total} had no effect for ${c.name} (now ${after ?? 'unreadable'})`);
         failed = true;
         continue;
       }
-      c.on[attr] = { amount: total, base, value: after };
-      // Re-adding after a growth tick happens all the time; only log the first time per spawn.
-      if (!on || fresh || add !== total) this.log(`bonus: ${c.name} (${c.player}) ${attr} ${cur} -> ${after}`);
+      // The reading moved by (what we added) x (the game's current multiplier), which tells
+      // us the stat's real underlying value.
+      const mult = (after - before) / total;
+      if (mult > 0.02 && mult < 50 && Math.abs(mult - 1) > 0.02) {
+        base = before / mult;
+        const exact = round(t.flat + (base * t.pct) / 100);
+        if (Math.abs(exact - total) > 1e-9) await this.send(`modattr ${id} ${attr} ${round(exact - total)}`);
+        total = exact;
+      }
+      c.on[attr] = { amount: total, base: round(base) };
+      if (!c.quiet) this.log(`bonus: ${c.name} (${c.player}) ${attr} +${total} (was ${round(base)})`);
     }
+    if (rebuilt) await this.#mark(id, c);
+    c.quiet = true; // a growing creature is rebuilt about once a minute; log the first time only
     c.fresh = false;
     this.save();
     return failed;
+  }
+
+  // Take everything the bot added off the live dinosaur (if it is still on).
+  async #strip(id, c) {
+    if (!Object.keys(c.on ?? {}).length) return;
+    if ((await this.#rebuilt(id, c).catch(() => null)) === false) {
+      // Put each stat back to the value it had before the bonus. (SetAttr, because the game
+      // refuses to lower some stats with a negative ModAttr: MaxHealth -70 came back as +1.)
+      for (const [attr, on] of Object.entries(c.on)) await this.send(`setattr ${id} ${attr} ${on.base}`).catch(() => {});
+    }
+    c.on = {};
   }
 
   // Everything that should be on the creature: permanent bonuses (inherits, admin grants)
@@ -599,10 +655,7 @@ export class Bonuses {
         return `${c.name} is now a nested creature. ${this.mine(id)}`;
       }
       if (verb === 'clear') {
-        for (const [attr, on] of Object.entries(c.on)) {
-          const now = await this.read(id, attr).catch(() => null);
-          if (now != null && Math.abs(now - on.value) <= Math.abs(on.amount) * 0.2) await this.send(`setattr ${id} ${attr} ${round(now - on.amount)}`);
-        }
+        await this.#strip(id, c);
         Object.assign(c, { bonuses: {}, percent: {}, tier: {}, on: {}, stages: [], inherited: [], nested: undefined, freshPlan: null });
         c.log.push({ at: new Date().toISOString(), why: `cleared by ${by}` });
         this.save();
@@ -617,7 +670,7 @@ export class Bonuses {
       if (!added) return `${c.name} is at the cap for ${this.label(attr)}.`;
       c.log.push({ at: new Date().toISOString(), why: `admin ${by ?? ''}`.trim(), picks: [{ attribute: attr, amount: added }] });
       await this.#apply(id, c);
-      const ok = !!c.on[attr] && Math.abs(c.on[attr].value - (await this.read(id, attr).catch(() => NaN))) < 1e-3;
+      const ok = !!c.on[attr];
       return ok ? `${c.name} gained ${this.label(attr)} ${added}, permanently.` : `Saved ${this.label(attr)} ${added} for ${c.name}, but it didn't apply yet. Check the bot log.`;
     });
   }
