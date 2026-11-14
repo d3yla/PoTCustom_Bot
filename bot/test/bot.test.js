@@ -951,3 +951,36 @@ test('linking: onLink / onUnlink hooks fire, and isMember is given the link reco
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(calls, [['link', BOBP.id, 'D1'], ['check', 'D1', true], ['unlink', BOBP.id, true]]);
 });
+
+import { RolePanels, panelMessage } from '../src/rolepanels.js';
+
+test('role panels: one button per role, click toggles, only listed roles', async () => {
+  const panel = { key: 'main', channelId: 'C1', roles: [{ id: '11', emoji: '🔔' }, { id: '22', emoji: '📝', label: 'Notes' }] };
+  const msg = panelMessage(panel, { 11: 'Announcements' });
+  assert.deepEqual(msg.components[0].components.map((b) => [b.custom_id, b.label, b.emoji.name]), [['role:11', 'Announcements', '🔔'], ['role:22', 'Notes', '📝']]);
+  assert.equal(panelMessage({ roles: Array.from({ length: 7 }, (_, n) => ({ id: String(n) })) }).components.length, 2);
+
+  const calls = []; const replies = [];
+  const discord = {
+    guildId: 'G',
+    api: async (method, path) => { calls.push(`${method} ${path}`); return path.endsWith('/roles') ? { ok: true, json: [{ id: '11', name: 'Announcements' }, { id: '22', name: 'Patch Notes' }] } : { ok: true, json: { id: 'M1' } }; },
+    setRole: async (user, role, on) => { calls.push(`${on ? 'give' : 'take'} ${role} ${user}`); return { ok: true }; },
+    reply: async (i, text) => replies.push(text),
+  };
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'panel-')), 'p.json');
+  const rp = new RolePanels({ discord, panels: [panel], file });
+  await rp.sync();
+  assert.ok(calls.includes('POST /channels/C1/messages'));
+  await new RolePanels({ discord, panels: [panel], file }).sync();
+  assert.ok(calls.includes('PATCH /channels/C1/messages/M1'), 'a restart edits the panel instead of reposting');
+
+  const click = (role, roles) => rp.handle({ type: 3, data: { custom_id: `role:${role}` }, member: { user: { id: 'U1', username: 'bob' }, roles } });
+  assert.equal(await click('11', []), true);
+  assert.equal(await click('11', ['11']), true);
+  assert.deepEqual(calls.filter((c) => /give|take/.test(c)), ['give 11 U1', 'take 11 U1']);
+  assert.match(replies[0], /You now have \*\*Announcements\*\*/);
+  assert.match(replies[1], /Removed \*\*Announcements\*\*/);
+  await click('99', []); // a role that is not on any panel is never granted
+  assert.equal(calls.filter((c) => /give|take/.test(c)).length, 2);
+  assert.equal(await rp.handle({ type: 2, data: { name: 'link' } }), false);
+});

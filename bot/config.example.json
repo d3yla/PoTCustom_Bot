@@ -230,5 +230,18 @@
       "guildId": "",
       "linkedRoleId": ""
     }
-  }
+  },
+  "rolePanels": [
+    {
+      "key": "main",
+      "channelId": "<channel id>",
+      "text": "**Pick your roles**\nClick a button to get that role. Click it again to remove it.",
+      "roles": [
+        {
+          "id": "<role id>",
+          "emoji": "🔔"
+        }
+      ]
+    }
+  ]
 }

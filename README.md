@@ -160,3 +160,15 @@ Players can be required to link their AlderonId to a Discord account before they
 Set `linking.discord.linkedRoleId` to give that Discord role to everyone who links. For this the bot needs the **Manage Roles** permission and its own role must sit above the linked role in the server's role list. Discord removes roles when someone leaves, so a linked player who turns up without the role has left and rejoined: they are unlinked and must link again. `.unlink` / `/unlink` take the role away.
 
 The Discord side needs its own bot application (Developer Portal), invited to the server with the `bot` and `applications.commands` scopes. It needs no privileged intents and no channel permissions: it only answers the `/link` and `/unlink` slash commands, and replies are visible only to the person who ran them. `/unlink` is hidden from non-admins by default; grant it to staff in Server Settings > Integrations. In game, admins can use `.unlink <player>`. The token can also be supplied as the `POT_DISCORD_TOKEN` environment variable.
+
+## Discord role buttons
+`rolePanels` in `bot/config.json` makes the Discord bot post a message with one button per role; a click adds that role and a second click removes it (`bot/src/rolepanels.js`).
+
+```json
+"rolePanels": [
+  { "key": "main", "channelId": "<channel id>", "text": "**Pick your roles**\nClick a button to get that role. Click it again to remove it.",
+    "roles": [ { "id": "<role id>", "emoji": "🔔" }, { "id": "<role id>", "emoji": "📝", "label": "Changelogs" } ] }
+]
+```
+
+A button's label is the role's name unless `label` is given. The bot needs View Channel and Send Messages in that channel, Manage Roles, and every listed role must sit below the bot's own role. The posted message id is kept in `bot/role-panels.json`, so after a config change a restart edits the existing panel rather than posting another. Only roles listed on a panel can ever be granted this way.

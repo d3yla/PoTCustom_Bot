@@ -15,6 +15,7 @@ import { skinAdjustment, applySkinPrice } from './skins.js';
 import { DiscordLog, describeEvent } from './discordlog.js';
 import { Linking } from './linking.js';
 import { DiscordBot, LINK_COMMANDS } from './discordbot.js';
+import { RolePanels } from './rolepanels.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
@@ -184,8 +185,10 @@ if (sniff) {
     });
     if (lc.discord?.token && lc.discord?.guildId) {
       const d = new DiscordBot({ token: lc.discord.token, guildId: lc.discord.guildId, commands: LINK_COMMANDS, log });
+      const panels = cfg.rolePanels?.length ? new RolePanels({ discord: d, panels: cfg.rolePanels, file: cfg.rolePanelsFile, log }) : null;
       d.on('interaction', async (i) => {
         try {
+          if (panels && await panels.handle(i)) return;
           const user = i.member?.user ?? i.user;
           const arg = i.data?.options?.[0]?.value;
           if (i.data?.name === 'link') await d.reply(i, (await linking.redeem(arg, user.id, user.global_name ?? user.username)).message);
@@ -194,6 +197,7 @@ if (sniff) {
       });
       d.start().then(async () => {
         discord = d;
+        if (panels) await panels.sync().catch((e) => log(`roles: panel sync failed: ${e.message}`));
         // People who linked before the role existed (or while it could not be given).
         for (const [id, link] of Object.entries(linking.state.links)) if (roleId && !link.roleGiven) await giveRole(id, link);
       }).catch((e) => log(`discord: NOT CONNECTED: ${e.message}`));

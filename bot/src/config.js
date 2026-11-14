@@ -32,5 +32,7 @@ export function loadConfig(file = process.env.POT_BOT_CONFIG || path.join(root, 
   cfg.linking.file = path.resolve(root, cfg.linking.file);
   cfg.linking.discord = { ...cfg.linking.discord };
   if (process.env.POT_DISCORD_TOKEN) cfg.linking.discord.token = process.env.POT_DISCORD_TOKEN;
+  cfg.rolePanels ??= [];
+  cfg.rolePanelsFile = path.resolve(root, 'role-panels.json');
   return cfg;
 }
