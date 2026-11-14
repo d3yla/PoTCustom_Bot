@@ -247,7 +247,7 @@ test('nest inherits: rolled once per growth stage, re-applied after every spawn,
   await b.onEvent(...g.event('PlayerRespawn'));
   assert.equal(g.get('MaxHealth'), 150);
   assert.equal(g.get('MaxStamina'), 60);
-  assert.match(told.at(-1), /Rexy reached Hatchling and inherited - /);
+  assert.match(told.at(-1), /Rexy reached Hatchling and inherited /);
   assert.match(b.mine(g.BOB), /Max Health 50/);
 
   await b.sweep(); await b.sweep();
@@ -361,7 +361,7 @@ test('a stage with a chance only pays out when the roll is lucky', async () => {
     assert.equal(g.get('MaxHealth'), expected);
     assert.deepEqual(b.current(g.BOB).c.stages, ['Lucky'], 'the chance is rolled once, never again');
     assert.equal(told.length, 1);
-    assert.match(told[0], expected === 107 ? /Rexy got a lucky extra inherit - MaxHealth 7/ : /^Reroll luck failed! Better luck next time!$/);
+    assert.match(told[0], expected === 107 ? /Rexy got a lucky extra inherit MaxHealth 7/ : /^Reroll luck failed! Better luck next time!$/);
     await b.sweep();
     assert.equal(g.get('MaxHealth'), expected);
   }
@@ -1008,8 +1008,8 @@ test('tiered inherits: +1/+2/+3 as a percentage of the creature\'s own stat, rec
   await b.onEvent(...g.event('PlayerRespawn'));
   await b.admin(['nest', 'Bob']);
   assert.equal(g.get('MaxHealth'), 110, 'base 100 + 10%');
-  assert.equal(told.at(-1), 'Rexy reached Hatchling and inherited - +2 Max Health (+10%)');
-  assert.equal(b.mine(g.BOB), 'Rexy has inherited - +2 Max Health (+10%)');
+  assert.equal(told.at(-1), 'Rexy reached Hatchling and inherited +2 Max Health (+10%)');
+  assert.equal(b.mine(g.BOB), 'Rexy has inherited +2 Max Health (+10%)');
   await b.sweep(); await b.sweep();
   assert.equal(g.mods, 1);
 
@@ -1040,8 +1040,8 @@ test('showPercent: false hides tier sizes from players but not from admins', asy
   const b = new Bonuses({ file: tmpBuffFile(), send: g.send, tell: async (p, t) => told.push(t), random: () => 0.7, cfg: { stages, showPercent: false, labels: { MaxHealth: 'Max Health' } } });
   await b.onEvent(...g.event('PlayerRespawn'));
   const reply = await b.admin(['nest', 'Bob']);
-  assert.equal(told.at(-1), 'Rexy reached Hatchling and inherited - +2 Max Health');
-  assert.equal(b.mine(g.BOB), 'Rexy has inherited - +2 Max Health');
+  assert.equal(told.at(-1), 'Rexy reached Hatchling and inherited +2 Max Health');
+  assert.equal(b.mine(g.BOB), 'Rexy has inherited +2 Max Health');
   assert.match(await b.admin(['show', 'Bob']), /\+2 Max Health \(\+10%\)/);
   assert.equal(g.get('MaxHealth'), 110);
   assert.match(reply, /now a nested creature/);

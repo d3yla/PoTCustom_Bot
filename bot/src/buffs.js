@@ -314,7 +314,7 @@ export class Bonuses {
         const got = picks.map((p) => (p.percent != null ? this.tierText(p.attribute, p.tier, p.percent) : `${this.label(p.attribute)} ${p.amount}`)).join(', ');
         this.log(`bonus: ${c.name} (${c.player}) reached ${stage.name}: ${got || 'nothing'}`);
         if (!lucky && stage.failText && c.player) await this.tell(c.player, stage.failText).catch(() => {});
-        if (got && c.player) await this.tell(c.player, `${c.name} ${stage.text ?? `reached ${stage.name} and inherited`} - ${got}`).catch(() => {});
+        if (got && c.player) await this.tell(c.player, `${c.name} ${stage.text ?? `reached ${stage.name} and inherited`} ${got}`).catch(() => {});
       }
     }
     try {
@@ -614,7 +614,7 @@ export class Bonuses {
     if (!cur?.c) return 'Spawn in first, then try again.';
     const { c } = cur;
     const list = this.inherits(c);
-    return list ? `${c.name} has inherited - ${list}` : `${c.name} has no inherited bonuses${c.nested ? ' yet' : ''}.`;
+    return list ? `${c.name} has inherited ${list}` : `${c.name} has no inherited bonuses${c.nested ? ' yet' : ''}.`;
   }
 
   /**
