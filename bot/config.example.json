@@ -26,11 +26,16 @@
     "labels": {
       "MaxHealth": "Max Health",
       "MaxStamina": "Max Stamina",
-      "DamageMultiplier": "Damage",
       "CombatWeight": "Combat Weight",
       "SprintingSpeedMultiplier": "Speed",
       "BleedingHealRate": "Bleed Heal",
-      "PoisonHealRate": "Poison Heal"
+      "PoisonHealRate": "Poison Heal",
+      "VenomHealRate": "Venom Heal",
+      "ParalysisHealRate": "Paralysis Heal",
+      "ToxinHealRate": "Toxin Heal",
+      "HealthRecoveryRate": "Health Recovery",
+      "StaminaRecoveryRate": "Stamina Recovery",
+      "DamageMultiplier": "Ability Damage"
     },
     "caps": {
       "MaxHealth": 500
@@ -47,6 +52,11 @@
               5,
               10,
               15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -54,7 +64,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -62,7 +77,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -70,7 +90,12 @@
             "tiers": [
               2,
               4,
-              6
+              10
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -78,7 +103,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -86,7 +116,90 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "VenomHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ParalysisHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ToxinHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "HealthRecoveryRate",
+            "tiers": [
+              5,
+              10,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "StaminaRecoveryRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "DamageMultiplier",
+            "tiers": [
+              3,
+              6,
+              8
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           }
         ]
@@ -102,6 +215,11 @@
               5,
               10,
               15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -109,7 +227,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -117,7 +240,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -125,7 +253,12 @@
             "tiers": [
               2,
               4,
-              6
+              10
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -133,7 +266,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -141,7 +279,90 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "VenomHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ParalysisHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ToxinHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "HealthRecoveryRate",
+            "tiers": [
+              5,
+              10,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "StaminaRecoveryRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "DamageMultiplier",
+            "tiers": [
+              3,
+              6,
+              8
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           }
         ]
@@ -157,6 +378,11 @@
               5,
               10,
               15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -164,7 +390,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -172,7 +403,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -180,7 +416,12 @@
             "tiers": [
               2,
               4,
-              6
+              10
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -188,7 +429,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -196,7 +442,90 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "VenomHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ParalysisHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ToxinHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "HealthRecoveryRate",
+            "tiers": [
+              5,
+              10,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "StaminaRecoveryRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "DamageMultiplier",
+            "tiers": [
+              3,
+              6,
+              8
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           }
         ]
@@ -212,6 +541,11 @@
               5,
               10,
               15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -219,7 +553,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -227,7 +566,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -235,7 +579,12 @@
             "tiers": [
               2,
               4,
-              6
+              10
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -243,7 +592,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -251,7 +605,90 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "VenomHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ParalysisHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ToxinHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "HealthRecoveryRate",
+            "tiers": [
+              5,
+              10,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "StaminaRecoveryRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "DamageMultiplier",
+            "tiers": [
+              3,
+              6,
+              8
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           }
         ]
@@ -267,6 +704,11 @@
               5,
               10,
               15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -274,7 +716,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -282,7 +729,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -290,7 +742,12 @@
             "tiers": [
               2,
               4,
-              6
+              10
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -298,7 +755,12 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
@@ -306,68 +768,93 @@
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
-          }
-        ]
-      },
-      {
-        "name": "Lucky Roll",
-        "growth": 1,
-        "chance": 0.25,
-        "text": "got a lucky extra inherit",
-        "pick": 1,
-        "pool": [
+          },
           {
-            "attribute": "MaxHealth",
+            "attribute": "VenomHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ParalysisHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "ToxinHealRate",
+            "tiers": [
+              5,
+              8,
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
+            ]
+          },
+          {
+            "attribute": "HealthRecoveryRate",
             "tiers": [
               5,
               10,
               15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
-            "attribute": "MaxStamina",
+            "attribute": "StaminaRecoveryRate",
             "tiers": [
               5,
               8,
-              12
+              15
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           },
           {
-            "attribute": "CombatWeight",
+            "attribute": "DamageMultiplier",
             "tiers": [
-              5,
-              8,
-              12
-            ]
-          },
-          {
-            "attribute": "SprintingSpeedMultiplier",
-            "tiers": [
-              2,
-              4,
-              6
-            ]
-          },
-          {
-            "attribute": "BleedingHealRate",
-            "tiers": [
-              5,
-              8,
-              12
-            ]
-          },
-          {
-            "attribute": "PoisonHealRate",
-            "tiers": [
-              5,
-              8,
-              12
+              3,
+              6,
+              8
+            ],
+            "tierWeights": [
+              60,
+              35,
+              5
             ]
           }
-        ],
-        "failText": "Reroll luck failed! Better luck next time!"
+        ]
       }
     ],
     "unique": true,
@@ -412,7 +899,8 @@
       "replaces": [
         "Survivalist"
       ]
-    }
+    },
+    "showPercent": false
   },
   "commands": {
     "heal": {

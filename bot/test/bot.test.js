@@ -1025,3 +1025,23 @@ test('tiered inherits: +1/+2/+3 as a percentage of the creature\'s own stat, rec
   await b.sweep();
   assert.equal(g.get('MaxHealth'), 500 + 50 + 20);
 });
+
+test('showPercent: false hides tier sizes from players but not from admins', async () => {
+  const g = fakeGame();
+  const told = [];
+  const stages = [{ name: 'Hatchling', growth: 0, pick: 1, pool: [{ attribute: 'MaxHealth', tiers: [5, 10, 15], tierWeights: [60, 35, 5] }] }];
+  const b = new Bonuses({ file: tmpBuffFile(), send: g.send, tell: async (p, t) => told.push(t), random: () => 0.7, cfg: { stages, showPercent: false, labels: { MaxHealth: 'Max Health' } } });
+  await b.onEvent(...g.event('PlayerRespawn'));
+  const reply = await b.admin(['nest', 'Bob']);
+  assert.equal(told.at(-1), 'Rexy reached Hatchling and inherited - +2 Max Health');
+  assert.equal(b.mine(g.BOB), 'Rexy has inherited - +2 Max Health');
+  assert.match(await b.admin(['show', 'Bob']), /\+2 Max Health \(\+10%\)/);
+  assert.equal(g.get('MaxHealth'), 110);
+  assert.match(reply, /now a nested creature/);
+});
+
+test('tier odds 60/35/5 come out as asked', () => {
+  const tally = [0, 0, 0];
+  for (let i = 0; i < 20000; i++) tally[rollStage({ pool: [{ attribute: 'A', tiers: [5, 8, 15], tierWeights: [60, 35, 5] }] })[0].tier - 1]++;
+  [60, 35, 5].forEach((want, i) => assert.ok(Math.abs(tally[i] / 200 - want) < 2, `tier ${i + 1}: ${tally[i] / 200}%`));
+});

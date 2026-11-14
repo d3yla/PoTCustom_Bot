@@ -6,21 +6,19 @@ Your creature can earn permanent stat bonuses called **inherits**, a damage bonu
 
 An inherit is a permanent bonus to one stat on one creature. It is rolled at random and announced to you in chat when you earn it.
 
-**The 11 possible inherits**
+**The 12 possible inherits**
 
-| Inherit | Bonus range |
+Max Health, Max Stamina, Combat Weight, Speed (sprinting), Bleed Heal, Poison Heal, Venom Heal, Paralysis Heal, Toxin Heal, Health Recovery, Stamina Recovery, Ability Damage.
+
+**Each inherit comes in three strengths**
+
+| Tier | Chance |
 | --- | --- |
-| Max Health | +10 to +100 |
-| Max Stamina | +10 to +30 |
-| Combat Weight | +50 to +200 |
-| Sprint Speed | +0.1 to +0.5 |
-| Bleed Heal Rate | +0.010 to +0.050 |
-| Poison Heal Rate | +0.010 to +0.050 |
-| Venom Heal Rate | +0.010 to +0.050 |
-| Paralysis Heal Rate | +0.010 to +0.050 |
-| Toxin Heal Rate | +0.010 to +0.050 |
-| Health Recovery | +0.5 to +1.5 |
-| Stamina Recovery | +0.5 to +1.0 |
+| +1 | 60% |
+| +2 | 35% |
+| +3 | 5% |
+
+So you might roll "+1 Speed" or, if you are lucky, "+3 Max Health". The bonus is a share of your creature's own stat, so it grows as your creature grows. Ability Damage applies to every ability your creature has.
 
 A creature never gets the same inherit twice. Every inherit it holds is a different stat.
 
@@ -36,11 +34,10 @@ Being hatched from another player's nest is the best start a creature can have.
 | Juvenile | 1 random inherit |
 | Adolescent | 1 random inherit |
 | Sub Adult | 1 random inherit |
-| Adult | 1 random inherit, plus a **Lucky Roll** |
+| Adult | 1 random inherit |
 
-- **5 guaranteed inherits**, one per growth stage.
-- **Lucky Roll:** on reaching Adult you have a **25% chance** of a 6th inherit. If it misses you'll see "Reroll luck failed! Better luck next time!"
-- **6 is the most any creature can hold.**
+- **One inherit per growth stage**, each a different stat.
+- There are no bonus rolls.
 
 **For the parent:** you earn **100 Marks** for each player who hatches from your nest. The same parent and hatchling pair pays out once every hour.
 
@@ -54,14 +51,12 @@ A brand-new creature that wasn't nested gets a smaller, luck-based set.
 - Odds: 0 inherits 17%, 1 inherit 34.5%, 2 inherits 34.5%, 3 inherits 14%.
 - They arrive at random growth stages between **Juvenile and Adult**. You find out as you reach each stage.
 - If you were dealt none, you'll be told: "Your creature received no spawn inherits."
-- **No Lucky Roll.** That is for nested creatures only.
 - Creatures that already existed before this system get nothing. Only new creatures roll.
 
 | | Nested | Fresh spawn |
 | --- | --- | --- |
-| Inherits | 5 guaranteed | 0 to 3, by luck |
+| Inherits | One per growth stage | 0 to 3, by luck |
 | Stages | Hatchling to Adult | Juvenile to Adult |
-| Lucky 6th | 25% at Adult | No |
 
 ## Keeping and re-rolling inherits
 
@@ -77,7 +72,7 @@ A brand-new creature that wasn't nested gets a smaller, luck-based set.
 
 Stay alive and your creature hits harder.
 
-- **+1% ability damage for every hour survived**, up to a maximum of **+5%** at 5 hours.
+- **+1% ability damage for every hour survived**, up to a maximum of **+5%** at 5 hours. This is separate from the Ability Damage inherit and adds to it.
 - The clock only runs while you are spawned in as that creature. Logging out pauses it, and nothing is earned while you're offline.
 - **Dying removes the damage bonus and resets the clock to zero.** Your inherits are not affected.
 

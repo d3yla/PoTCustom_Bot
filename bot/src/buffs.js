@@ -134,10 +134,11 @@ export class Bonuses {
 
   label(attr) { return this.cfg.labels[attr] ?? attr; }
   describe(bonuses) { return Object.entries(bonuses).map(([a, n]) => `${this.label(a)} ${n}`).join(', '); }
-  tierText(attr, tier, percent) { return `+${tier} ${this.label(attr)} (+${percent}%)`; }
+  // showPercent: false keeps the size of a tier secret from players ("+2 Max Health").
+  tierText(attr, tier, percent, full = this.cfg.showPercent !== false) { return `+${tier} ${this.label(attr)}${full ? ` (+${percent}%)` : ''}`; }
   /** Everything permanent on a creature, as text: tiered inherits first, then flat bonuses. */
-  inherits(c) {
-    const tiered = Object.entries(c.percent ?? {}).map(([a, p]) => this.tierText(a, c.tier?.[a] ?? '?', p));
+  inherits(c, full) {
+    const tiered = Object.entries(c.percent ?? {}).map(([a, p]) => this.tierText(a, c.tier?.[a] ?? '?', p, full));
     return [...tiered, this.describe(c.bonuses)].filter(Boolean).join(', ');
   }
 
@@ -588,7 +589,7 @@ export class Bonuses {
       const { c } = cur;
 
       if (verb === 'show') {
-        return `${c.name} (${c.dino}) - ${this.inherits(c) || 'no bonuses'}. Nested - ${c.nested ? 'yes' : c.freshPlan ? 'no, fresh spawn' : 'no'}. Stages - ${c.stages.join(' ') || 'none'}`;
+        return `${c.name} (${c.dino}) - ${this.inherits(c, true) || 'no bonuses'}. Nested - ${c.nested ? 'yes' : c.freshPlan ? 'no, fresh spawn' : 'no'}. Stages - ${c.stages.join(' ') || 'none'}`;
       }
       if (verb === 'nest') {
         c.nested ??= { at: new Date().toISOString(), type: 'Admin', parent: by };
