@@ -1235,7 +1235,7 @@ test('weatherIn reads ServerInfo', () => {
   assert.equal(weatherIn('nothing'), null);
 });
 
-test('growth storm: natural rain boosts growing creatures, announces start and end, skips adults', async () => {
+test('growth storm: natural rain pays growing creatures every 10 minutes, announces start and end, skips adults', async () => {
   let weather = 'ClearSky'; let t = 0; const sent = [];
   const send = async (cmd) => {
     if (cmd === 'serverinfo') return `Server Name: X / TimeOfDay: 1 / Weather: ${weather}`;
@@ -1243,24 +1243,31 @@ test('growth storm: natural rain boosts growing creatures, announces start and e
     if (cmd.startsWith('weather ')) weather = cmd.slice(8);
     sent.push(cmd); return '';
   };
-  const s = new GrowthStorm({ send, now: () => t, cfg: { multiplier: 1.5, growthPerMinute: 0.004 } });
-  const minute = async () => { t += 60000; await s.tick(); };
-  await s.tick(); await minute(); await minute();
+  const s = new GrowthStorm({ send, now: () => t, cfg: { payoutMinutes: 10, payoutGrowth: 0.005 } });
+  const minutes = async (n) => { for (let i = 0; i < n; i++) { t += 60000; await s.tick(); } };
+  const paid = () => sent.filter((c) => c.startsWith('rewardgrowth'));
+  await s.tick(); await minutes(3);
   assert.deepEqual(sent, [], 'clear sky: nothing happens');
 
   weather = 'Rain';
-  await minute();
+  await minutes(1);
   assert.deepEqual(sent, ['systemmessageall A Growth Storm has rolled in! Creatures grow faster while it lasts.']);
-  await minute(); await minute();
-  assert.deepEqual(sent.slice(1), ['rewardgrowth 111-111-111 0.002', 'rewardgrowth 111-111-111 0.002'], 'half a minute of normal growth, per minute, to the growing creature only');
-  assert.match(s.status(), /active while the Rain lasts/);
+  await minutes(9);
+  assert.equal(paid().length, 0, 'nine minutes: not yet');
+  await minutes(1);
+  assert.deepEqual(paid(), ['rewardgrowth 111-111-111 0.005'], 'ten minutes: one payout, to the growing creature only');
+  weather = 'Storm';
+  await minutes(10);
+  assert.equal(paid().length, 2, 'storm counts too');
 
-  weather = 'Storm'; await minute();
-  assert.equal(sent.length, 4, 'storm counts too');
-  weather = 'Fog'; await minute();
+  await minutes(6); // rain stops with 6 minutes banked
+  weather = 'Fog'; await minutes(1);
   assert.equal(sent.at(-1), 'systemmessageall The Growth Storm has passed. Growth is back to normal.');
-  await minute();
-  assert.equal(sent.length, 5);
+  await minutes(30);
+  assert.equal(paid().length, 2);
+  weather = 'Rain'; await minutes(1); // next storm: the banked 6 minutes still count
+  await minutes(4);
+  assert.equal(paid().length, 3);
 });
 
 test('growth storm: admin start and stop, permissions, and the sky is given back', async () => {
@@ -1271,7 +1278,7 @@ test('growth storm: admin start and stop, permissions, and the sky is given back
     if (cmd.startsWith('weather ')) weather = cmd.slice(8);
     sent.push(cmd); return '';
   };
-  const s = new GrowthStorm({ send, now: () => t, cfg: { growthPerMinute: 0.004 } });
+  const s = new GrowthStorm({ send, now: () => t, cfg: { payoutMinutes: 1, payoutGrowth: 0.005 } });
   await s.tick();
   assert.equal(await s.command(['30'], { by: 'Trial', may: false }), 'You are not allowed to control Growth Storms.');
   assert.equal(await s.command(['stop'], { by: 'Trial', may: false }), 'You are not allowed to control Growth Storms.');

@@ -143,3 +143,15 @@ The game role must exist in the game server's own role config, which is also whe
 
 ## Daily marks for a Discord role
 `"daily": { "marks": 5000, "hours": 24, "discordRoleId": "<discord role id>" }` under `bonuses` pays linked players who hold that Discord role. A player's window of `hours` starts the first time they spawn in after the previous one ended. During it, each creature they already owned when the window started is paid `marks` once, at the moment they spawn in as it (marks belong to the creature and can only be given to the one being played). A creature first seen after the window started waits for the next window. The bot only knows creatures it has seen spawn, so one that has never been played since the bot was installed counts as new the first time.
+
+## Growth Storm
+While the game's weather is rain or a storm, every spawned-in creature that is still growing earns extra growth (`bot/src/storm.js`).
+
+```json
+"storm": { "enabled": true, "payoutMinutes": 10, "payoutGrowth": 0.0025, "weather": ["rain", "storm"],
+           "natural": true, "roles": ["Server Owner", "Senior Moderator", "Moderator"] }
+```
+
+Measured on the live server: creatures do not grow just by existing, and `RewardGrowth <player> X` pays X multiplied by the species' `Core.GrowthPerSecond` value for its stage, spread over 60 seconds. So one `payoutGrowth` is fair across species in the same way quest rewards are. Each player banks the minutes they spend spawned in during a storm; every `payoutMinutes` earns one payout, and leftover minutes carry over to the next storm. The start and end are announced to everyone.
+
+`natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.

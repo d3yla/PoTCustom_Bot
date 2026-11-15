@@ -999,5 +999,20 @@
   ],
   "commandChannels": [
     "Local"
-  ]
+  ],
+  "storm": {
+    "enabled": true,
+    "payoutMinutes": 10,
+    "payoutGrowth": 0.0025,
+    "weather": [
+      "rain",
+      "storm"
+    ],
+    "natural": true,
+    "roles": [
+      "Server Owner",
+      "Senior Moderator",
+      "Moderator"
+    ]
+  }
 }

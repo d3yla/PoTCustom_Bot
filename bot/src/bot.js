@@ -232,7 +232,7 @@ if (sniff) {
   const storm = sc.enabled === false ? null : new GrowthStorm({ send, log, cfg: sc });
   if (storm) {
     setInterval(() => { if (rcon.connected) storm.tick().catch((e) => log(`storm: tick failed: ${e.message}`)); }, sc.tickSec * 1000);
-    log(`Growth storms: x${sc.multiplier} in ${sc.weather.join('/')}${sc.growthPerMinute ? '' : ' (growthPerMinute not set yet: announced only, no extra growth)'}`);
+    log(`Growth storms: ${sc.payoutGrowth} growth per ${sc.payoutMinutes} minutes in ${sc.weather.join('/')}`);
   }
 
   // Bot commands are only answered in the chat channels listed in commandChannels (e.g. Local),

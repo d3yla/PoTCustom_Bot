@@ -1,14 +1,19 @@
-// Growth Storm: while it rains or storms, every spawned-in creature grows faster.
+// Growth Storm: while it rains or storms, every spawned-in creature that is still growing
+// is paid a little growth at regular intervals.
 //
-// The game has no switch for growth speed, so the bot adds growth on top with RewardGrowth:
-// each tick it gives every creature that is still growing (multiplier - 1) x the growth it
-// would normally gain in that time. A storm is "on" when the game's own weather matches
-// `weather` (natural storms), or while an admin-started storm is running.
+// Measured on the live server: creatures there do not grow just by existing (growth comes
+// from rewards such as quests), and `RewardGrowth <player> X` pays out X multiplied by the
+// species' own Core.GrowthPerSecond value for its current stage, spread over 60 seconds. So
+// the same X is automatically fair across species: a slow-growing apex gets proportionally
+// less of its bar than a fast-growing small creature, exactly as with quest rewards.
 //
-// config.storm: { multiplier, growthPerMinute, weather, natural, tickSec, forceWeather,
+// A storm is "on" when the game's own weather matches `weather` (natural storms), or while
+// an admin-started storm is running. Time spent spawned in during a storm is counted per
+// player; every `payoutMinutes` of it earns one `payoutGrowth`. Leftover minutes carry over
+// to the next storm, so nobody loses time when the rain stops at minute 9.
+//
+// config.storm: { payoutMinutes, payoutGrowth, weather, natural, tickSec, forceWeather,
 //                 clearWeather, roles, startText, endText }
-// growthPerMinute is how much growth (0..1 scale) a creature gains per minute on its own,
-// measured on the server. Without it the storm is announced but adds nothing.
 import { playersIn } from './buffs.js';
 
 /** The weather name in a ServerInfo reply, or null. */
@@ -20,7 +25,7 @@ export class GrowthStorm {
   constructor({ send, cfg = {}, log = () => {}, now = Date.now }) {
     Object.assign(this, { send, log, now });
     this.cfg = {
-      multiplier: 1.5, growthPerMinute: null, weather: ['rain', 'storm'], natural: true, tickSec: 60,
+      payoutMinutes: 10, payoutGrowth: 0, weather: ['rain', 'storm'], natural: true, tickSec: 60,
       forceWeather: 'Storm', clearWeather: 'ClearSky', roles: [], command: 'storm',
       startText: 'A Growth Storm has rolled in! Creatures grow faster while it lasts.',
       endText: 'The Growth Storm has passed. Growth is back to normal.', ...cfg,
@@ -30,6 +35,7 @@ export class GrowthStorm {
     this.weSetWeather = false;
     this.lastTick = null;
     this.weather = null;
+    this.banked = new Map(); // alderonId -> storm minutes not yet paid out
   }
 
   matches(weather) { return !!weather && this.cfg.weather.some((w) => weather.toLowerCase().includes(String(w).toLowerCase())); }
@@ -53,13 +59,17 @@ export class GrowthStorm {
       return; // the first full minute is paid on the next tick
     }
     if (!on || !minutes) return;
-    const rate = this.cfg.growthPerMinute;
-    if (!(rate > 0)) return;
-    const amount = Math.round((this.cfg.multiplier - 1) * rate * minutes * 1e6) / 1e6;
-    if (!amount) return;
+    if (!(this.cfg.payoutGrowth > 0)) return;
+    const need = this.cfg.payoutMinutes;
     for (const p of playersIn(await this.send('playerinfoall'))) {
       if (p.growth >= 1) continue; // adults have nothing left to grow
-      await this.send(`rewardgrowth ${p.id} ${amount}`).catch((e) => this.log(`storm: could not boost ${p.name}: ${e.message}`));
+      let banked = (this.banked.get(p.id) ?? 0) + minutes;
+      while (banked >= need) {
+        banked -= need;
+        const r = String(await this.send(`rewardgrowth ${p.id} ${this.cfg.payoutGrowth}`).catch((e) => `failed: ${e.message}`));
+        this.log(`storm: ${p.name} (${p.dino}) paid ${this.cfg.payoutGrowth} growth for ${need} minutes in the storm: ${r.replace(/^\([^)]*\):\s*/, '').trim() || '(no reply)'}`);
+      }
+      this.banked.set(p.id, banked);
     }
   }
 
