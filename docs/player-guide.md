@@ -82,6 +82,14 @@ Stay alive and your creature hits harder.
 - Quests only count for the creature that did them. They are kept if it dies; the survival clock is not.
 - Reward: **50,000 Marks**, paid to that creature.
 
+## Fossil Fam
+
+Members with the **Fossil Fam** role in our Discord, whose account is linked, also get:
+
+- The **Fossil Fam** role in game.
+- **5,000 Marks once every 24 hours** for each creature you already own, paid when you spawn in as that creature. A creature you create during those 24 hours gets its first payout in the next 24-hour period.
+- Fossil Fam stays your in-game role even if you earn Master Survivalist. You still receive the Master Survivalist reward.
+
 ## Chat commands
 
 Type these in game chat. Commands start with a full stop.

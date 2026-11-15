@@ -130,7 +130,9 @@ if (sniff) {
   const tell = (player, text) => cfg.replyCommand
     ? send(render(cfg.replyCommand, { player: sanitize(player), text: safeText(text) }))
     : Promise.resolve();
-  const bonuses = bc.enabled === false ? null : new Bonuses({ file: bc.file, send, log, tell, cfg: bc });
+  // Filled in once the Discord side is up: does this player hold the daily-reward role?
+  let perkCheck = async () => false;
+  const bonuses = bc.enabled === false ? null : new Bonuses({ file: bc.file, send, log, tell, cfg: bc, hasPerk: (id) => perkCheck(id) });
   if (bonuses) {
     const sweep = () => { if (rcon.connected) bonuses.sweep().catch((e) => log(`bonus: sweep failed: ${e.message}`)); };
     setInterval(sweep, bc.pollSec * 1000);
@@ -201,6 +203,14 @@ if (sniff) {
       });
       d.start().then(async () => {
         discord = d;
+        // Daily marks (bonuses.daily) go to linked players who hold that Discord role.
+        perkCheck = async (id) => {
+          const link = linking.linked(id);
+          const want = bc.daily?.discordRoleId;
+          if (!link || !want) return false;
+          const roles = await d.memberRoles(link.discordId);
+          return Array.isArray(roles) && roles.includes(String(want));
+        };
         if (panels) await panels.sync().catch((e) => log(`roles: panel sync failed: ${e.message}`));
         // People who linked before the role existed (or while it could not be given).
         for (const [id, link] of Object.entries(linking.state.links)) if (roleId && !link.roleGiven) await giveRole(id, link);

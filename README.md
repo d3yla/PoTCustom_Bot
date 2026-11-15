@@ -140,3 +140,6 @@ The game role must exist in the game server's own role config, which is also whe
 
 ## Commands only in some chat channels
 `"commandChannels": ["Local"]` makes the bot answer commands only in those chat channels. A command typed elsewhere is ignored without a reply. The linking warnings tell new players which channel to use.
+
+## Daily marks for a Discord role
+`"daily": { "marks": 5000, "hours": 24, "discordRoleId": "<discord role id>" }` under `bonuses` pays linked players who hold that Discord role. A player's window of `hours` starts the first time they spawn in after the previous one ended. During it, each creature they already owned when the window started is paid `marks` once, at the moment they spawn in as it (marks belong to the creature and can only be given to the one being played). A creature first seen after the window started waits for the next window. The bot only knows creatures it has seen spawn, so one that has never been played since the bot was installed counts as new the first time.

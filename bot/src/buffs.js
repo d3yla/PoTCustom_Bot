@@ -101,10 +101,11 @@ export class Bonuses {
    * cfg: { stages, labels, caps, reapply: 'spawn' | 'change', adoption, unique, maxInherits }
    * tell(playerName, text): send the player a message (optional).
    */
-  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random, now = Date.now }) {
-    Object.assign(this, { file, send, log, tell, random, now });
+  // hasPerk(alderonId): resolves true if the player currently holds the perk role (config: daily).
+  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random, now = Date.now, hasPerk = async () => false }) {
+    Object.assign(this, { file, send, log, tell, random, now, hasPerk });
     this.lastTick = null;
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, master: null, canaries: ['CombatWeight', 'MaxStamina'], ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, master: null, daily: null, canaries: ['CombatWeight', 'MaxStamina'], ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -144,7 +145,7 @@ export class Bonuses {
   }
 
   #char(cid, body) {
-    const c = (this.state.characters[cid] ??= { stages: [], inherited: [], bonuses: {}, on: {}, log: [] });
+    const c = (this.state.characters[cid] ??= { stages: [], inherited: [], bonuses: {}, on: {}, log: [], firstSeen: this.now() });
     if (body) {
       c.player = field(body, 'PlayerName') ?? c.player;
       c.alderonId = field(body, 'PlayerAlderonId') ?? c.alderonId;
@@ -207,6 +208,7 @@ export class Bonuses {
         }
         this.save();
       }
+      if (t === 'playerrespawn') await this.#daily(id, cid).catch((e) => this.log(`daily: failed for ${id}: ${e.message}`));
       // Any event that reports this creature's growth can move it to the next stage.
       if (this.state.active[id] === cid && Number.isFinite(growth)) await this.#refresh(id, growth);
     });
@@ -509,6 +511,34 @@ export class Bonuses {
       await this.#serial(() => this.#survive(p, dt)).catch((e) => this.log(`survival: failed for ${p.name}: ${e.message}`));
     }
     if (this.cfg.survival && online.length) this.save();
+  }
+
+  // ---- daily marks for a perk role (config: daily) -----------------------------------
+  // daily: { marks, hours, message }. A player who holds the perk role gets a window of
+  // `hours` starting when they first spawn in. During that window every creature they
+  // already owned when it started is paid `marks` once, when they spawn in as it (marks
+  // belong to the creature, and can only be given to the one being played). A creature
+  // made after the window started has to wait for the next window.
+  async #daily(id, cid) {
+    const d = this.cfg.daily;
+    const c = this.state.characters[cid];
+    if (!d?.marks || !c || !(await this.hasPerk(id))) return;
+    const t = this.now();
+    const all = (this.state.daily ??= {});
+    let w = all[id];
+    if (!w || t - w.start >= (d.hours ?? 24) * 3600e3) w = all[id] = { start: t, paid: [] };
+    if (w.paid.includes(cid)) return;
+    if ((c.firstSeen ?? 0) > w.start) {
+      const mins = Math.ceil((w.start + (d.hours ?? 24) * 3600e3 - t) / 60000);
+      this.log(`daily: ${c.name} (${c.player}) is a new creature, no marks until the next window in ${Math.floor(mins / 60)}h ${mins % 60}m`);
+      return this.save();
+    }
+    const reply = String(await this.send(`addmarks ${id} ${d.marks}`));
+    if (/no player|incorrect|not exist/i.test(reply)) return this.log(`daily: could not pay ${c.player}: ${reply.trim()}`);
+    w.paid.push(cid);
+    this.save();
+    this.log(`daily: ${c.name} (${c.player}) received ${d.marks} marks`);
+    if (c.player) await this.tell(c.player, (d.message ?? 'Daily reward: {name} received {marks} Marks.').replace('{name}', c.name ?? 'your creature').replace('{marks}', d.marks)).catch(() => {});
   }
 
   // ---- master role (config: master) ------------------------------------------------

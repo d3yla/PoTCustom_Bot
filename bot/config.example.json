@@ -897,6 +897,11 @@
       "text": "Ability damage is now +{total}%.",
       "textScale": 100,
       "maxBonus": 0.1
+    },
+    "daily": {
+      "marks": 5000,
+      "hours": 24,
+      "discordRoleId": "<discord role id>"
     }
   },
   "commands": {

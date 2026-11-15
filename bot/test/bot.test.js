@@ -1163,3 +1163,66 @@ test('role sync: Discord role mirrored for linked players, never over staff, rem
   await w.link.sweep();
   assert.equal(w.sent.length, 2);
 });
+
+test('daily perk marks: existing creatures once per 24h, new creatures wait for the next window', async () => {
+  const g = fakeGame();
+  const sent = []; const told = [];
+  let perk = true; let t = 1e9;
+  const send = async (cmd) => { sent.push(cmd); return cmd.startsWith('addmarks') ? 'Marks added.' : g.send(cmd); };
+  const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, hasPerk: async () => perk, tell: async (p, x) => told.push(x), cfg: { daily: { marks: 5000, hours: 24 } } });
+  const paid = () => sent.filter((c) => c.startsWith('addmarks')).length;
+  const spawn = (cid, name) => b.onEvent(...g.event('PlayerRespawn', { CharacterID: cid, CharacterName: name }));
+  const HOUR = 3600e3;
+
+  // Two creatures exist before today.
+  perk = false;
+  await spawn('A', 'Rexy'); await spawn('B', 'Trike');
+  assert.equal(paid(), 0, 'no role, no marks');
+  perk = true; t += 48 * HOUR;
+
+  await spawn('A', 'Rexy');
+  assert.equal(paid(), 1);
+  assert.equal(told.at(-1), 'Daily reward: Rexy received 5000 Marks.');
+  await spawn('A', 'Rexy'); await spawn('A', 'Rexy');
+  assert.equal(paid(), 1, 'relogging does not pay again');
+
+  t += 2 * HOUR;
+  await spawn('B', 'Trike');
+  assert.equal(paid(), 2, 'another existing creature is paid in the same window');
+
+  t += 1 * HOUR;
+  await spawn('C', 'Newborn');
+  assert.equal(paid(), 2, 'created after the window started: waits');
+
+  t += 20 * HOUR; // 23h into the window
+  await spawn('A', 'Rexy'); await spawn('C', 'Newborn');
+  assert.equal(paid(), 2);
+
+  t += 2 * HOUR; // window over: a new one starts on this login
+  await spawn('C', 'Newborn');
+  assert.equal(paid(), 3, 'the new creature now counts as existing');
+  await spawn('A', 'Rexy'); await spawn('B', 'Trike');
+  assert.equal(paid(), 5);
+  await spawn('B', 'Trike');
+  assert.equal(paid(), 5);
+
+  perk = false; t += 30 * HOUR;
+  await spawn('A', 'Rexy');
+  assert.equal(paid(), 5, 'lost the role: no more marks');
+});
+
+test('a Fossil Fam holder who completes the master requirements is paid and told, and keeps Fossil Fam', async () => {
+  const g = fakeGame();
+  const sent = []; const told = [];
+  const send = async (cmd) => { sent.push(cmd); return cmd.startsWith('addmarks') ? 'ok' : (await g.send(cmd)).replace('Role: None', 'Role: Fossil Fam'); };
+  let t = 0;
+  const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, tell: async (p, x) => told.push(x), cfg: { master: { role: 'Master Survivalist', hours: 1, quests: 2, marks: 50000, replaces: [] } } });
+  await b.onEvent(...g.event('PlayerRespawn'));
+  await b.sweep();
+  await b.onEvent(...g.event('PlayerQuestComplete')); await b.onEvent(...g.event('PlayerQuestComplete'));
+  for (let i = 0; i < 122; i++) { t += 30000; await b.sweep(); }
+  assert.deepEqual(sent.filter((c) => c.startsWith('addmarks')), ['addmarks 123-456-789 50000']);
+  assert.equal(sent.filter((c) => c.startsWith('promote')).length, 0, 'Fossil Fam is not replaced');
+  assert.deepEqual(told, ['Achievement complete: Master Survivalist! Rexy survived 1 hours and completed 2 quests. You earned 50000 Marks.']);
+  assert.ok(b.state.masters[g.BOB], 'remembered, so they fall back to Master Survivalist if they ever lose Fossil Fam');
+});
