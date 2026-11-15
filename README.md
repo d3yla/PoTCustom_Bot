@@ -127,7 +127,7 @@ A plain number is the price of buying the skin; upgrades keep the game's price u
 Under `bonuses`:
 
 ```json
-"survival": { "role": "Survivalist", "roleHours": 10, "firstHours": 5, "everyHours": 5,
+"survival": { "firstHours": 5, "everyHours": 5,
               "attribute": "DamageMultiplier", "amount": 0.01, "maxBonus": 0.1,
               "text": "Ability damage is now +{total}%.", "textScale": 100 }
 ```
@@ -135,4 +135,4 @@ Under `bonuses`:
 Each creature has a clock that runs only while it is spawned in and goes back to zero when it dies (`PlayerLeave` with `FromDeath`). At `firstHours`, and every `everyHours` after (optionally up to `maxHours`), the creature gains `amount` of `attribute`; up to `maxBonus` in total; add `"marks": 1000` to pay marks as well or instead. The stat bonus lasts for that life only and is re-applied like any other bonus. The role is given at `roleHours`, only to players whose role is `None`, so staff and other earned roles are never overwritten. `text` is the message (`{total}` is the bonus so far times `textScale`). Players check their clock with `.survival`.
 
 ## Master role
-`"master": { "role": "Master Survivalist", "hours": 10, "quests": 50, "marks": 50000, "replaces": ["Survivalist"] }` under `bonuses`. A creature earns it when it has survived `hours` without dying and has itself completed `quests` quests (`PlayerQuestComplete` webhook). The quest count belongs to the creature and is kept through death; the survival clock is not. The player is paid `marks` while on that creature (marks belong to the creature in this game), once per creature, and promoted to `role` if their current role is `None` or one of `replaces`. If the promotion fails, for example because the role has not been created on the game server yet, it is tried again on later checks. Players check progress with `.quests`; an admin wipes a creature's quest count with `.bonus questreset <player>`. A creature that is hatched again starts over.
+`"master": { "role": "Master Survivalist", "hours": 10, "quests": 50, "marks": 50000 }` under `bonuses`. A creature earns it when it has survived `hours` without dying and has itself completed `quests` quests (`PlayerQuestComplete` webhook). The quest count belongs to the creature and is kept through death; the survival clock is not. The player is paid `marks` while on that creature (marks belong to the creature in this game), once per creature, and promoted to `role` if their current role is `None` or one of `replaces`. If the promotion fails, for example because the role has not been created on the game server yet, it is tried again on later checks. Players check progress with `.quests`; an admin wipes a creature's quest count with `.bonus questreset <player>`. A creature that is hatched again starts over.

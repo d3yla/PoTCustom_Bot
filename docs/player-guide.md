@@ -78,9 +78,6 @@ Stay alive and your creature hits harder.
 
 ## Roles
 
-**Survivalist**
-- Earned when one of your creatures survives **10 hours** without dying.
-
 **Master Survivalist**
 - Earned by a single creature that has **survived 10 hours without dying** and **completed 50 quests** itself.
 - Quests only count for the creature that did them. They are kept if it dies; the survival clock is not.

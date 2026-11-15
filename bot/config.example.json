@@ -882,8 +882,6 @@
       ]
     },
     "survival": {
-      "role": "Survivalist",
-      "roleHours": 10,
       "firstHours": 5,
       "everyHours": 5,
       "attribute": "DamageMultiplier",
@@ -898,10 +896,7 @@
       "hours": 10,
       "quests": 50,
       "marks": 50000,
-      "replaces": [
-        "Survivalist",
-        "Master Quester"
-      ]
+      "replaces": []
     }
   },
   "commands": {
