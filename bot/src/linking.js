@@ -38,7 +38,7 @@ export class Linking {
     this.roleChecked = new Map(); // alderonId -> when their Discord roles were last compared
     this.cfg = {
       mode: 'off', graceMinutes: 5, codeMinutes: 10, kickReason: 'Must link AlderonID to play on Carnage server.',
-      exemptRoles: [], admins: [], warnAtSeconds: [60], command: 'link', roleSync: [], replaceable: ['None', ''], roleSyncSec: 300, ...cfg,
+      exemptRoles: [], admins: [], warnAtSeconds: [60], command: 'link', where: 'chat', roleSync: [], replaceable: ['None', ''], roleSyncSec: 300, ...cfg,
     };
     this.state = { links: {}, codes: {} }; // links: alderonId -> { discordId, discordName, name, at }
     this.seen = new Map(); // alderonId -> { since, warned: Set, checked } for players online now
@@ -171,7 +171,7 @@ export class Linking {
           const member = await this.isMember(link.discordId, link).catch(() => null);
           if (member === false) {
             this.unlink(p.id, 'left the Discord server');
-            await this.tell(p.name, `You left our Discord, so your AlderonID was unlinked. Rejoin and type .${this.cfg.command} to link again.`).catch(() => {});
+            await this.tell(p.name, `You left our Discord, so your AlderonID was unlinked. Rejoin and type .${this.cfg.command} in ${this.cfg.where} to link again.`).catch(() => {});
             s.since = t;
             s.warned.clear();
           } else if (member === true) s.checked = true; // null = Discord unreachable: ask again next time
@@ -182,13 +182,13 @@ export class Linking {
       const left = this.cfg.graceMinutes * 60 - (t - s.since) / 1000;
       if (!s.warned.has('join')) {
         s.warned.add('join');
-        await this.tell(p.name, `You must link your AlderonID to Discord to play here. Type .${this.cfg.command} in chat for your code. You have ${this.cfg.graceMinutes} minutes.`).catch(() => {});
+        await this.tell(p.name, `You must link your AlderonID to Discord to play here. Type .${this.cfg.command} in ${this.cfg.where} for your code. You have ${this.cfg.graceMinutes} minutes.`).catch(() => {});
         this.log(`link: ${p.name} (${p.id}) is not linked, ${this.cfg.graceMinutes} minute timer started`);
       }
       for (const at of this.cfg.warnAtSeconds) {
         if (left <= at && left > 0 && !s.warned.has(at)) {
           s.warned.add(at);
-          await this.tell(p.name, `${Math.ceil(left)} seconds left to link your AlderonID. Type .${this.cfg.command} in chat.`).catch(() => {});
+          await this.tell(p.name, `${Math.ceil(left)} seconds left to link your AlderonID. Type .${this.cfg.command} in ${this.cfg.where}.`).catch(() => {});
         }
       }
       if (left > 0 || s.warned.has('kick')) continue;
