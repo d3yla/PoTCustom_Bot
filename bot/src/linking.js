@@ -83,6 +83,9 @@ export class Linking {
     const code = String(rawCode ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const entry = this.state.codes[code];
     if (!entry || entry.expires < this.now()) {
+      // Logged without the code itself, so a failed attempt can be diagnosed.
+      const open = Object.values(this.state.codes).filter((c) => c.expires >= this.now()).length;
+      this.log(`link: /link by ${discordName ?? discordId} failed: ${!entry ? 'no such code' : 'code expired'} (entered ${code.length} characters, ${/^[A-Z2-9]{6}$/.test(code) ? 'right shape' : 'not the shape of a code'}; ${open} unused code(s) waiting)`);
       return { ok: false, message: 'That code is not valid or has expired. Join the game server, type `.link` in chat, and use the new code.' };
     }
     const existing = this.byDiscord(discordId);
