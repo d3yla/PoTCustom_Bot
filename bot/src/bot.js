@@ -16,6 +16,8 @@ import { DiscordLog, describeEvent } from './discordlog.js';
 import { Linking } from './linking.js';
 import { DiscordBot, LINK_COMMANDS } from './discordbot.js';
 import { RolePanels } from './rolepanels.js';
+import { GrowthStorm } from './storm.js';
+import { playersIn } from './buffs.js';
 
 const cfg = loadConfig();
 const sniff = process.argv.includes('--sniff');
@@ -225,9 +227,17 @@ if (sniff) {
     log(`Linking: mode ${lc.mode}, ${Object.keys(linking.state.links).length} accounts linked, ${lc.graceMinutes} minute grace`);
   }
 
+  // ---- growth storms (see storm.js) --------------------------------------------------
+  const sc = cfg.storm;
+  const storm = sc.enabled === false ? null : new GrowthStorm({ send, log, cfg: sc });
+  if (storm) {
+    setInterval(() => { if (rcon.connected) storm.tick().catch((e) => log(`storm: tick failed: ${e.message}`)); }, sc.tickSec * 1000);
+    log(`Growth storms: x${sc.multiplier} in ${sc.weather.join('/')}${sc.growthPerMinute ? '' : ' (growthPerMinute not set yet: announced only, no extra growth)'}`);
+  }
+
   // Bot commands are only answered in the chat channels listed in commandChannels (e.g. Local),
   // to keep them out of Global. Anywhere else they are ignored without a reply.
-  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
+  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...(storm ? [sc.command] : []), ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
   const wrongChannel = (chat, parsed) => {
     const allowed = (cfg.commandChannels ?? []).map((x) => String(x).toLowerCase());
     if (!allowed.length || !parsed || !chat.channel || allowed.includes(chat.channel.toLowerCase())) return false;
@@ -239,6 +249,21 @@ if (sniff) {
   onChat(async (chat, via) => {
     const parsed = parseCommand(chat.message, cfg.prefix);
     if (wrongChannel(chat, parsed)) return;
+    if (storm && parsed?.name === sc.command) {
+      log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
+      try {
+        // Storm control: bot admins, or players whose game role is in storm.roles right now.
+        let may = router.isAdmin(chat.player, chat.alderonId);
+        if (!may && parsed.args.length && chat.alderonId) {
+          const role = playersIn(await send(`playerinfo ${chat.alderonId}`))[0]?.role;
+          may = !!role && sc.roles.includes(role);
+        }
+        const reply = await storm.command(parsed.args, { by: chat.player, may });
+        log(`  ${reply}`);
+        await tell(chat.player, reply);
+      } catch (e) { log(`  storm command error: ${e.message}`); }
+      return;
+    }
     if (linking && (parsed?.name === lc.command || parsed?.name === 'unlink')) {
       log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
       let reply;

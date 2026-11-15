@@ -32,6 +32,7 @@ export function loadConfig(file = process.env.POT_BOT_CONFIG || path.join(root, 
   cfg.linking.file = path.resolve(root, cfg.linking.file);
   cfg.linking.discord = { ...cfg.linking.discord };
   if (process.env.POT_DISCORD_TOKEN) cfg.linking.discord.token = process.env.POT_DISCORD_TOKEN;
+  cfg.storm = { enabled: false, command: 'storm', multiplier: 1.5, growthPerMinute: null, weather: ['rain', 'storm'], natural: true, tickSec: 60, roles: [], ...cfg.storm };
   cfg.rolePanels ??= [];
   cfg.rolePanelsFile = path.resolve(root, 'role-panels.json');
   return cfg;

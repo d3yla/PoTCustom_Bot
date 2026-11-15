@@ -1226,3 +1226,73 @@ test('a Fossil Fam holder who completes the master requirements is paid and told
   assert.deepEqual(told, ['Achievement complete: Master Survivalist! Rexy survived 1 hours and completed 2 quests. You earned 50000 Marks.']);
   assert.ok(b.state.masters[g.BOB], 'remembered, so they fall back to Master Survivalist if they ever lose Fossil Fam');
 });
+
+import { GrowthStorm, weatherIn } from '../src/storm.js';
+
+test('weatherIn reads ServerInfo', () => {
+  assert.equal(weatherIn('(serverinfo): Server Name: Carnage_Survival / UUID: 31fb / TimeOfDay: 279 / Weather: Fog'), 'Fog');
+  assert.equal(weatherIn('Server Name: X / Weather: ClearSky / Something: 1'), 'ClearSky');
+  assert.equal(weatherIn('nothing'), null);
+});
+
+test('growth storm: natural rain boosts growing creatures, announces start and end, skips adults', async () => {
+  let weather = 'ClearSky'; let t = 0; const sent = [];
+  const send = async (cmd) => {
+    if (cmd === 'serverinfo') return `Server Name: X / TimeOfDay: 1 / Weather: ${weather}`;
+    if (cmd === 'playerinfoall') return 'Total Players: 3. \nName: Kid / AGID: 111-111-111 / Dinosaur: Rex / Role: None / Marks: 0 / Growth: 0.4 / Location: (X=1)\nName: Big / AGID: 222-222-222 / Dinosaur: Rex / Role: None / Marks: 0 / Growth: 1 / Location: (X=1)\nName: Menu / AGID: 333-333-333 / Dinosaur: - / Role: None / Marks: 0 / Growth: 0 / Location: (-)';
+    if (cmd.startsWith('weather ')) weather = cmd.slice(8);
+    sent.push(cmd); return '';
+  };
+  const s = new GrowthStorm({ send, now: () => t, cfg: { multiplier: 1.5, growthPerMinute: 0.004 } });
+  const minute = async () => { t += 60000; await s.tick(); };
+  await s.tick(); await minute(); await minute();
+  assert.deepEqual(sent, [], 'clear sky: nothing happens');
+
+  weather = 'Rain';
+  await minute();
+  assert.deepEqual(sent, ['systemmessageall A Growth Storm has rolled in! Creatures grow faster while it lasts.']);
+  await minute(); await minute();
+  assert.deepEqual(sent.slice(1), ['rewardgrowth 111-111-111 0.002', 'rewardgrowth 111-111-111 0.002'], 'half a minute of normal growth, per minute, to the growing creature only');
+  assert.match(s.status(), /active while the Rain lasts/);
+
+  weather = 'Storm'; await minute();
+  assert.equal(sent.length, 4, 'storm counts too');
+  weather = 'Fog'; await minute();
+  assert.equal(sent.at(-1), 'systemmessageall The Growth Storm has passed. Growth is back to normal.');
+  await minute();
+  assert.equal(sent.length, 5);
+});
+
+test('growth storm: admin start and stop, permissions, and the sky is given back', async () => {
+  let weather = 'ClearSky'; let t = 0; const sent = [];
+  const send = async (cmd) => {
+    if (cmd === 'serverinfo') return `Weather: ${weather}`;
+    if (cmd === 'playerinfoall') return 'Name: Kid / AGID: 111-111-111 / Dinosaur: Rex / Role: None / Marks: 0 / Growth: 0.4 / Location: (X=1)';
+    if (cmd.startsWith('weather ')) weather = cmd.slice(8);
+    sent.push(cmd); return '';
+  };
+  const s = new GrowthStorm({ send, now: () => t, cfg: { growthPerMinute: 0.004 } });
+  await s.tick();
+  assert.equal(await s.command(['30'], { by: 'Trial', may: false }), 'You are not allowed to control Growth Storms.');
+  assert.equal(await s.command(['stop'], { by: 'Trial', may: false }), 'You are not allowed to control Growth Storms.');
+  assert.match(await s.command([], { by: 'Trial', may: false }), /No Growth Storm right now/);
+  assert.match(await s.command(['999'], { by: 'Mod', may: true }), /Usage/);
+
+  assert.equal(await s.command(['10'], { by: 'Mod', may: true }), 'Growth Storm started for 10 minutes.');
+  assert.deepEqual(sent.slice(0, 2), ['weather Storm', 'systemmessageall A Growth Storm has rolled in! Creatures grow faster while it lasts.']);
+  for (let i = 0; i < 5; i++) { t += 60000; await s.tick(); }
+  assert.equal(sent.filter((c) => c.startsWith('rewardgrowth')).length, 5);
+  weather = 'ClearSky'; // the game's own weather moves on mid-event: the admin storm still runs
+  t += 60000; await s.tick();
+  assert.equal(sent.filter((c) => c.startsWith('rewardgrowth')).length, 6);
+  assert.match(s.status(), /active for 4 more minutes/);
+
+  assert.equal(await s.command(['stop'], { by: 'Mod', may: true }), 'Growth Storm stopped.');
+  assert.equal(sent.at(-1), 'systemmessageall The Growth Storm has passed. Growth is back to normal.');
+
+  // One that runs out on its own clears the storm weather it set.
+  await s.command(['2'], { by: 'Mod', may: true });
+  t += 3 * 60000; await s.tick();
+  assert.ok(sent.includes('weather ClearSky'));
+  assert.equal(s.active, false);
+});
