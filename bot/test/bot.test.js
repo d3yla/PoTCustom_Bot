@@ -1083,7 +1083,7 @@ test('master role: needs hours survived AND quests on the same creature; pays on
   await play(0.2);
   assert.deepEqual(paid(), ['addmarks 123-456-789 50000']);
   assert.deepEqual(sent.filter((c) => c.startsWith('promote')), ['promote 123-456-789 Master Survivalist']);
-  assert.deepEqual(told, ['Rexy has survived 10 hours and completed 5 quests! You earned 50000 Marks.', 'You are now a Master Survivalist!']);
+  assert.deepEqual(told, ['Achievement complete: Master Survivalist! Rexy survived 10 hours and completed 5 quests. You earned 50000 Marks.', 'You are now a Master Survivalist!']);
   await play(5); await quest();
   assert.equal(paid().length, 1, 'once per creature');
   assert.equal(b.questProgress(g.BOB), 'Rexy has earned Master Survivalist.');
@@ -1123,4 +1123,43 @@ test('master role: never replaces a staff role, and keeps trying if the role doe
     assert.equal(sent.filter((c) => c.startsWith('addmarks')).length, 1, `${start}: marks paid exactly once`);
     assert.equal(sent.filter((c) => c.startsWith('promote')).length, expectPromotes, `${start}: promote attempts`);
   }
+});
+
+test('chat payload carries its channel', () => {
+  assert.equal(chatFromPayload({ PlayerName: 'DayDay', Message: '.inherit', AlderonId: '100-200-300', ChannelName: 'Local' }).channel, 'Local');
+  assert.equal(chatFromPayload({ PlayerName: 'DayDay', Message: 'hi' }).channel, undefined);
+});
+
+test('role sync: Discord role mirrored for linked players, never over staff, removed when lost', async () => {
+  const sync = [{ discordRoleId: 'R1', gameRole: 'Fossil Fam' }];
+  const mk = (role, { linked = true, discord = ['R1'], earned = false, replaceable = ['None', '', 'Master Survivalist'] } = {}) => {
+    const w = linkWorld({ mode: 'off', roleSync: sync, replaceable, exemptRoles: ['Moderator'] });
+    w.link.discordRoles = async () => discord;
+    w.link.fallbackRole = async () => (earned ? 'Master Survivalist' : null);
+    w.online = [{ ...BOBP, role }];
+    if (linked) w.link.state.links[BOBP.id] = { discordId: 'D1', name: 'Bob' };
+    return w;
+  };
+  const cmds = async (w) => { await w.link.sweep(); return w.sent; };
+
+  assert.deepEqual(await cmds(mk('None')), ['promote 123-456-789 Fossil Fam']);
+  assert.deepEqual(await cmds(mk('Master Survivalist')), ['promote 123-456-789 Fossil Fam'], 'takes priority over the earned role');
+  assert.deepEqual(await cmds(mk('Fossil Fam')), [], 'already right');
+  assert.deepEqual(await cmds(mk('Moderator')), [], 'staff are never touched');
+  assert.deepEqual(await cmds(mk('None', { linked: false })), [], 'not linked: nothing to mirror');
+  assert.deepEqual(await cmds(mk('None', { discord: [] })), []);
+  assert.deepEqual(await cmds(mk('None', { discord: null })), [], 'Discord unreachable: leave as is');
+
+  assert.deepEqual(await cmds(mk('Fossil Fam', { discord: [] })), ['demote 123-456-789']);
+  assert.deepEqual(await cmds(mk('Fossil Fam', { discord: [], earned: true })), ['promote 123-456-789 Master Survivalist']);
+  assert.deepEqual(await cmds(mk('Fossil Fam', { linked: false })), ['demote 123-456-789'], 'unlinked players lose the mirrored role');
+  assert.deepEqual(await cmds(mk('Fossil Fam', { discord: false })), ['demote 123-456-789'], 'left the Discord server');
+
+  // Not asked again on every sweep.
+  const w = mk('None');
+  await w.link.sweep(); await w.link.sweep(); await w.link.sweep();
+  assert.equal(w.sent.length, 1);
+  w.t += 301000;
+  await w.link.sweep();
+  assert.equal(w.sent.length, 2);
 });

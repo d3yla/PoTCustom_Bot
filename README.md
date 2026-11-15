@@ -128,3 +128,15 @@ A `survival` block under `bonuses` such as `{ "firstHours": 5, "everyHours": 5, 
 
 ## Master role
 `"master": { "role": "Master Survivalist", "hours": 10, "quests": 50, "marks": 50000 }` under `bonuses`. A creature earns it when it has survived `hours` without dying and has itself completed `quests` quests (`PlayerQuestComplete` webhook). The quest count belongs to the creature and is kept through death; the survival clock is not. The player is paid `marks` while on that creature (marks belong to the creature in this game), once per creature, and promoted to `role` if their current role is `None` or one of `replaces`. If the promotion fails, for example because the role has not been created on the game server yet, it is tried again on later checks. Players check progress with `.quests`; an admin wipes a creature's quest count with `.bonus questreset <player>`. A creature that is hatched again starts over.
+
+## Discord roles mirrored into the game
+`linking.roleSync` lists Discord roles that linked players should also hold in game, highest priority first:
+
+```json
+"roleSync": [ { "discordRoleId": "<discord role id>", "gameRole": "Fossil Fam" } ]
+```
+
+The game role must exist in the game server's own role config, which is also where its colour comes from; nothing about the Discord role's look is copied. A player holds one game role at a time, so a mirrored role is only set over no role or over the earned master role, never over a staff role (`exemptRoles`). A player who loses the Discord role, leaves the Discord server or is unlinked goes back to the master role if they have earned it, otherwise to no role (`Demote`). Roles are compared when a player comes online and every `roleSyncSec` (default 300) after that. A player holding a mirrored role who completes the master requirements is still paid and told, but keeps the mirrored role.
+
+## Commands only in some chat channels
+`"commandChannels": ["Local"]` makes the bot answer commands only in those chat channels. A command typed elsewhere is ignored, and the player gets a private note pointing them to the right channel (at most once a minute).

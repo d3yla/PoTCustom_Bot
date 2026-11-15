@@ -21,7 +21,10 @@ export function chatFromPayload(body) {
   const message = pick(flat, ['Message', 'ChatMessage', 'Text', 'Content', 'Msg']);
   if (player == null || message == null) return null;
   const alderonId = pick(flat, ['AlderonId', 'AlderonID', 'PlayerAlderonId', 'Id']);
-  return { player: String(player), message: String(message), alderonId: alderonId != null ? String(alderonId) : undefined };
+  const channel = pick(flat, ['ChannelName']);
+  const chat = { player: String(player), message: String(message), alderonId: alderonId != null ? String(alderonId) : undefined };
+  if (channel != null) chat.channel = String(channel);
+  return chat;
 }
 
 export class WebhookServer extends EventEmitter {

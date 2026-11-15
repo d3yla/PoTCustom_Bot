@@ -971,7 +971,13 @@
       "token": "",
       "guildId": "",
       "linkedRoleId": ""
-    }
+    },
+    "roleSync": [
+      {
+        "discordRoleId": "<discord role id>",
+        "gameRole": "Fossil Fam"
+      }
+    ]
   },
   "rolePanels": [
     {
@@ -985,5 +991,8 @@
         }
       ]
     }
+  ],
+  "commandChannels": [
+    "Local"
   ]
 }

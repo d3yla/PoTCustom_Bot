@@ -33,11 +33,12 @@ export class Linking {
    * isMember(discordId): resolves true/false, or null if Discord could not be asked.
    */
   // onLink(alderonId, link) / onUnlink(alderonId, link): hooks for giving and taking the Discord role.
-  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, isMember = async () => null, onLink = async () => {}, onUnlink = async () => {}, now = Date.now, random = crypto.randomInt }) {
-    Object.assign(this, { file, send, log, tell, isMember, onLink, onUnlink, now, random });
+  constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, isMember = async () => null, onLink = async () => {}, onUnlink = async () => {}, discordRoles = async () => null, fallbackRole = async () => null, now = Date.now, random = crypto.randomInt }) {
+    Object.assign(this, { file, send, log, tell, isMember, onLink, onUnlink, discordRoles, fallbackRole, now, random });
+    this.roleChecked = new Map(); // alderonId -> when their Discord roles were last compared
     this.cfg = {
       mode: 'off', graceMinutes: 5, codeMinutes: 10, kickReason: 'Must link AlderonID to play on Carnage server.',
-      exemptRoles: [], admins: [], warnAtSeconds: [60], command: 'link', ...cfg,
+      exemptRoles: [], admins: [], warnAtSeconds: [60], command: 'link', roleSync: [], replaceable: ['None', ''], roleSyncSec: 300, ...cfg,
     };
     this.state = { links: {}, codes: {} }; // links: alderonId -> { discordId, discordName, name, at }
     this.seen = new Map(); // alderonId -> { since, warned: Set, checked } for players online now
@@ -118,11 +119,44 @@ export class Linking {
 
   // ---- enforcement -----------------------------------------------------------------
 
-  /** Call every few seconds. Warns and kicks players who are online and not linked. */
+  // ---- Discord roles mirrored into the game (config: roleSync) -----------------------
+  // roleSync: [{ discordRoleId, gameRole }], highest priority first. A linked player who has
+  // the Discord role is promoted to the game role, but only over a role listed in
+  // `replaceable` (no role, or a lower earned role); staff roles are never touched. A player
+  // holding a mirrored game role without the Discord role (or without a link) loses it:
+  // they go to fallbackRole(id) if they have earned one, otherwise to no role.
+  async #syncRole(p, t) {
+    const sync = this.cfg.roleSync;
+    if (!sync.length || this.cfg.exemptRoles.includes(p.role)) return;
+    if (t - (this.roleChecked.get(p.id) ?? -Infinity) < this.cfg.roleSyncSec * 1000) return;
+    const link = this.linked(p.id);
+    let roles = [];
+    if (link) {
+      roles = await this.discordRoles(link.discordId).catch(() => null);
+      if (roles === null) return; // Discord could not be asked: try again next sweep
+      if (roles === false) roles = [];
+    }
+    this.roleChecked.set(p.id, t);
+    const want = sync.find((r) => roles.includes(String(r.discordRoleId)));
+    const mirrored = sync.some((r) => r.gameRole === p.role);
+    if (want && p.role !== want.gameRole && (mirrored || this.cfg.replaceable.includes(p.role))) {
+      const r = String(await this.send(`promote ${p.id} ${want.gameRole}`));
+      this.log(`roles: ${p.name} has the Discord role, set game role ${want.gameRole}: ${r.replace(/^\([^)]*\):\s*/, '').trim() || '(no reply)'}`);
+    } else if (!want && mirrored) {
+      const back = await this.fallbackRole(p.id).catch(() => null);
+      const r = String(await this.send(back ? `promote ${p.id} ${back}` : `demote ${p.id}`));
+      this.log(`roles: ${p.name} no longer has the Discord role, ${back ? `set game role ${back}` : 'removed game role'}: ${r.replace(/^\([^)]*\):\s*/, '').trim() || '(no reply)'}`);
+    }
+  }
+
+  /** Call every few seconds. Mirrors roles, and warns and kicks players who are not linked. */
   async sweep() {
-    if (!this.active) return;
+    if (!this.active && !this.cfg.roleSync.length) return;
     const online = connectedIn(await this.send('playerinfoall'));
     const t = this.now();
+    for (const id of this.roleChecked.keys()) if (!online.some((p) => p.id === id)) this.roleChecked.delete(id);
+    for (const p of online) await this.#syncRole(p, t).catch((e) => this.log(`roles: sync failed for ${p.name}: ${e.message}`));
+    if (!this.active) return;
     for (const id of this.seen.keys()) if (!online.some((p) => p.id === id)) this.seen.delete(id); // left: timer resets
 
     for (const p of online) {

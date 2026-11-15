@@ -538,9 +538,10 @@ export class Bonuses {
         if (/no player|incorrect|not exist/i.test(reply)) return this.log(`master: could not pay ${p.name}: ${reply.trim()}`);
       }
       c.masterPaid = new Date().toISOString();
+      (this.state.masters ??= {})[p.id] = c.masterPaid; // the player has earned the role, whatever they hold now
       this.save();
       this.log(`master: ${c.name} (${p.name}) survived ${m.hours}h with ${c.quests} quests${m.marks ? `, paid ${m.marks} marks` : ''}`);
-      await this.tell(p.name, `${c.name} has survived ${m.hours} hours and completed ${m.quests} quests!${m.marks ? ` You earned ${m.marks} Marks.` : ''}`).catch(() => {});
+      await this.tell(p.name, `Achievement complete: ${m.role}! ${c.name} survived ${m.hours} hours and completed ${m.quests} quests.${m.marks ? ` You earned ${m.marks} Marks.` : ''}`).catch(() => {});
     }
     // The role: only over no role or a listed lower one, never over staff. Tried again on
     // later checks if it could not be given (for example the role does not exist yet).

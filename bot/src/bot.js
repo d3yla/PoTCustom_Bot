@@ -168,7 +168,7 @@ if (sniff) {
       else log(`link: COULD NOT give the linked role to ${link.discordName ?? link.discordId} (${r.status} ${r.why ?? ''}). The bot needs Manage Roles and its role must be above the linked role.`);
     };
     linking = new Linking({
-      file: lc.file, send, log, tell, cfg: { ...lc, admins: cfg.admins },
+      file: lc.file, send, log, tell, cfg: { ...lc, admins: cfg.admins, replaceable: ['None', '', ...(bc.master?.role ? [bc.master.role] : [])] },
       // Still linked only if they are in the server. If we gave them the role and it is gone,
       // they left and came back (Discord drops roles on leave), so they must link again.
       isMember: async (id, link) => {
@@ -181,6 +181,10 @@ if (sniff) {
         return true;
       },
       onLink: giveRole,
+      // Discord roles mirrored into the game (linking.roleSync). An earned master role is
+      // what a player falls back to if they lose the mirrored one.
+      discordRoles: (id) => (discord ? discord.memberRoles(id) : Promise.resolve(null)),
+      fallbackRole: async (id) => (bonuses?.state.masters?.[id] && bc.master?.role) || null,
       onUnlink: async (alderonId, link) => { if (discord && roleId && link.roleGiven) await discord.setRole(link.discordId, roleId, false); },
     });
     if (lc.discord?.token && lc.discord?.guildId) {
@@ -208,8 +212,26 @@ if (sniff) {
     log(`Linking: mode ${lc.mode}, ${Object.keys(linking.state.links).length} accounts linked, ${lc.graceMinutes} minute grace`);
   }
 
+  // Bot commands are only answered in the chat channels listed in commandChannels (e.g. Local),
+  // to keep them out of Global. Elsewhere the player gets a private pointer, at most once a minute.
+  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
+  const hinted = new Map();
+  const wrongChannel = (chat, parsed) => {
+    const allowed = (cfg.commandChannels ?? []).map((x) => String(x).toLowerCase());
+    if (!allowed.length || !parsed || !chat.channel || allowed.includes(chat.channel.toLowerCase())) return false;
+    if (!knownCommands().has(parsed.name)) return false;
+    const now = Date.now();
+    if (now - (hinted.get(chat.player) ?? 0) > 60000) {
+      hinted.set(chat.player, now);
+      tell(chat.player, `Bot commands only work in ${cfg.commandChannels.join(' or ')} chat. Switch channel and try ${cfg.prefix}${parsed.name} again.`).catch(() => {});
+    }
+    log(`[${chat.channel}] ${chat.player}: ${chat.message} (ignored, commands are ${cfg.commandChannels.join('/')} only)`);
+    return true;
+  };
+
   onChat(async (chat, via) => {
     const parsed = parseCommand(chat.message, cfg.prefix);
+    if (wrongChannel(chat, parsed)) return;
     if (linking && (parsed?.name === lc.command || parsed?.name === 'unlink')) {
       log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
       let reply;
