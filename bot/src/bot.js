@@ -110,7 +110,10 @@ if (sniff) {
   }
   rcon.on('error', () => {}); // reported via close + reconnect
   rcon.on('close', () => { if (!connecting) { log('RCON disconnected'); setTimeout(connectLoop, 1000); } });
-  await connectLoop();
+  // Don't wait for the game server here: the Discord side (role buttons, /link) and the
+  // webhook receiver must come up even while the game server is down. Everything that needs
+  // RCON checks rcon.connected or retries through send().
+  connectLoop().catch(() => {});
 
   // The server drops RCON connections idle longer than [SourceRCON] Timeout (60s),
   // so send a cheap command periodically to keep it open.
