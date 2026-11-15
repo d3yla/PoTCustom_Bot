@@ -1,6 +1,6 @@
 # CARNAGE SURVIVAL: Inherits, Nesting and Roles
 
-Your creature can earn permanent stat bonuses called **inherits**, and the **Master Survivalist** role for long-term play. Here is how all of it works.
+Your creature can earn permanent stat bonuses called **inherits**, a damage bonus for staying alive, and the **Master Survivalist** role for long-term play. Here is how all of it works.
 
 ## Inherits
 
@@ -68,6 +68,14 @@ A brand-new creature that wasn't nested gets a smaller, luck-based set.
   - **Nested:** get hatched from a nest again. That wipes the creature's old inherits and starts it over with new rolls.
   - **Fresh spawn:** make a new creature.
 
+## Survival bonus
+
+Stay alive and your creature hits harder.
+
+- **+1% ability damage for every 5 hours survived**, up to a maximum of **+10%** at 50 hours. This is separate from the Ability Damage inherit and adds to it.
+- The clock only runs while you are spawned in as that creature. Logging out pauses it, and nothing is earned while you're offline.
+- **Dying removes the bonus and resets that creature's clock to zero.** Your inherits are not affected.
+
 ## Master Survivalist
 
 - Earned by a single creature that has **survived 10 hours without dying** and **completed 50 quests** itself.
@@ -81,6 +89,7 @@ Type these in game chat. Commands start with a full stop.
 | Command | What it shows |
 | --- | --- |
 | `.inherit` | The inherits on your current creature |
+| `.survival` | How long your creature has survived, its damage bonus and the next reward |
 | `.quests` | Your creature's progress towards Master Survivalist |
 | `.rules` | Server rules |
 | `.help` | All commands available to you |

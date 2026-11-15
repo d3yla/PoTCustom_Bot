@@ -888,6 +888,15 @@
       "quests": 50,
       "marks": 50000,
       "replaces": []
+    },
+    "survival": {
+      "firstHours": 5,
+      "everyHours": 5,
+      "attribute": "DamageMultiplier",
+      "amount": 0.01,
+      "text": "Ability damage is now +{total}%.",
+      "textScale": 100,
+      "maxBonus": 0.1
     }
   },
   "commands": {
