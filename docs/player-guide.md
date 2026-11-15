@@ -91,5 +91,4 @@ Type these in game chat. Commands start with a full stop.
 | `.inherit` | The inherits on your current creature |
 | `.survival` | How long your creature has survived, its damage bonus and the next reward |
 | `.quests` | Your creature's progress towards Master Survivalist |
-| `.rules` | Server rules |
 | `.help` | All commands available to you |
