@@ -104,7 +104,7 @@ export class Bonuses {
   constructor({ file, send, cfg = {}, log = () => {}, tell = async () => {}, random = Math.random, now = Date.now }) {
     Object.assign(this, { file, send, log, tell, random, now });
     this.lastTick = null;
-    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, quests: null, canaries: ['CombatWeight', 'MaxStamina'], ...cfg };
+    this.cfg = { stages: [], labels: {}, caps: {}, reapply: 'change', adoption: true, unique: false, maxInherits: null, failMessage: null, nestReward: null, fresh: null, survival: null, master: null, canaries: ['CombatWeight', 'MaxStamina'], ...cfg };
     this.cfg.stages = [...this.cfg.stages].sort((a, b) => a.growth - b.growth);
     // characters: cid -> { player, alderonId, name, dino, nested, stages[], bonuses{attr: total},
     //                      on{attr: {amount, base, value}}, fresh, log[] }
@@ -270,7 +270,7 @@ export class Bonuses {
   async #rebirth(id, c, nest) {
     await this.#strip(id, c);
     if (c.stages.length || Object.keys(c.bonuses).length) c.log.push({ at: new Date().toISOString(), why: 'hatched again, previous inherits dropped', had: { ...c.bonuses, ...Object.fromEntries(Object.entries(c.percent ?? {}).map(([k, v]) => [`${k}%`, v])) } });
-    Object.assign(c, { bonuses: {}, percent: {}, tier: {}, on: {}, stages: [], inherited: [], life: {}, aliveMs: 0, survivedCount: 0, freshPlan: null, nested: nest });
+    Object.assign(c, { bonuses: {}, percent: {}, tier: {}, on: {}, stages: [], inherited: [], life: {}, aliveMs: 0, survivedCount: 0, quests: 0, masterPaid: null, freshPlan: null, nested: nest });
   }
 
   // ---- stages and applying --------------------------------------------------------
@@ -511,39 +511,55 @@ export class Bonuses {
     if (this.cfg.survival && online.length) this.save();
   }
 
-  // ---- quest role (config: quests) ---------------------------------------------------
-  // Every completed quest counts for the player, on any creature, and death changes nothing.
-  // At `target` quests the player gets `role` (and `marks` if set). The count is kept until
-  // an admin wipes it with `.bonus questreset <player>`.
+  // ---- master role (config: master) ------------------------------------------------
+  // Earned per creature: it must have survived `hours` without dying AND completed `quests`
+  // quests itself. The quest count belongs to the creature and survives death; the survival
+  // clock does not. When both are met the player is promoted to `role` and paid `marks`
+  // while on that creature (marks in this game belong to the creature). Paid once per
+  // creature; a creature hatched again starts over.
   async #quest(id, body) {
-    const q = this.cfg.quests;
-    if (!q?.target) return;
-    const rec = ((this.state.quests ??= {})[id] ??= { count: 0 });
-    rec.name = field(body, 'PlayerName') ?? rec.name;
-    rec.count += 1;
+    const m = this.cfg.master;
+    const cid = field(body, 'CharacterID');
+    if (!m?.quests || !cid) return;
+    const c = this.#char(cid, body);
+    c.quests = (c.quests ?? 0) + 1;
     this.save();
-    if (rec.count < q.target || rec.done) return;
-    const role = playersIn(await this.send(`playerinfo ${id}`))[0]?.role ?? '';
-    const free = role === 'None' || role === '' || (q.replaces ?? []).includes(role);
-    const parts = [];
-    if (q.role && role !== q.role && free) {
-      const r = String(await this.send(`promote ${id} ${q.role}`));
-      if (/has been promoted/i.test(r)) parts.push(`You are now a ${q.role}!`);
-      else return this.log(`quests: could not promote ${rec.name} to ${q.role}: ${r.trim()}`); // try again next quest
-    }
-    if (q.marks) { await this.send(`addmarks ${id} ${q.marks}`); parts.push(`You earned ${q.marks} Marks.`); }
-    rec.done = new Date().toISOString();
-    this.save();
-    this.log(`quests: ${rec.name} completed ${rec.count} quests. ${parts.join(' ') || `kept role ${role}`}`);
-    if (rec.name) await this.tell(rec.name, `You have completed ${q.target} quests! ${parts.join(' ')}`.trim()).catch(() => {});
+    if (this.state.active[id] !== cid) return;
+    const p = playersIn(await this.send(`playerinfo ${id}`))[0];
+    if (p) await this.#master(p, c);
   }
 
-  /** `.quests`: the caller's progress towards the quest role. */
+  async #master(p, c) {
+    const m = this.cfg.master;
+    if (!m || (c.aliveMs ?? 0) < m.hours * 3600e3 || (c.quests ?? 0) < m.quests) return;
+    if (!c.masterPaid) {
+      if (m.marks) {
+        const reply = String(await this.send(`addmarks ${p.id} ${m.marks}`));
+        if (/no player|incorrect|not exist/i.test(reply)) return this.log(`master: could not pay ${p.name}: ${reply.trim()}`);
+      }
+      c.masterPaid = new Date().toISOString();
+      this.save();
+      this.log(`master: ${c.name} (${p.name}) survived ${m.hours}h with ${c.quests} quests${m.marks ? `, paid ${m.marks} marks` : ''}`);
+      await this.tell(p.name, `${c.name} has survived ${m.hours} hours and completed ${m.quests} quests!${m.marks ? ` You earned ${m.marks} Marks.` : ''}`).catch(() => {});
+    }
+    // The role: only over no role or a listed lower one, never over staff. Tried again on
+    // later checks if it could not be given (for example the role does not exist yet).
+    if (!m.role || p.role === m.role || !(p.role === 'None' || p.role === '' || (m.replaces ?? []).includes(p.role))) return;
+    const r = String(await this.send(`promote ${p.id} ${m.role}`));
+    if (!/has been promoted/i.test(r)) return this.#warn(`master|${p.id}`, `master: could not promote ${p.name} to ${m.role}: ${r.trim() || '(no reply)'}`);
+    p.role = m.role;
+    this.log(`master: ${p.name} promoted to ${m.role}`);
+    await this.tell(p.name, `You are now a ${m.role}!`).catch(() => {});
+  }
+
+  /** `.quests`: the current creature's progress towards the master role. */
   questProgress(id) {
-    const q = this.cfg.quests;
-    if (!q?.target) return 'Quest rewards are switched off.';
-    const n = this.state.quests?.[id]?.count ?? 0;
-    return n >= q.target ? `You have completed ${n} quests. ${q.role} earned.` : `You have completed ${n} of ${q.target} quests towards ${q.role}.`;
+    const m = this.cfg.master;
+    const c = id && this.current(id)?.c;
+    if (!m) return 'Quest rewards are switched off.';
+    if (!c) return 'Spawn in first, then try again.';
+    if (c.masterPaid) return `${c.name} has earned ${m.role}.`;
+    return `${c.name} - ${Math.min(c.quests ?? 0, m.quests)} of ${m.quests} quests, survived ${fmtHours(c.aliveMs ?? 0)} of ${m.hours}h towards ${m.role}.`;
   }
 
   // ---- survival rewards (config: survival) -----------------------------------------
@@ -554,8 +570,10 @@ export class Bonuses {
   async #survive(p, dt) {
     const sv = this.cfg.survival;
     const c = this.current(p.id)?.c;
-    if (!sv || !c) return;
-    c.aliveMs = (c.aliveMs ?? 0) + dt;
+    if (!c) return;
+    c.aliveMs = (c.aliveMs ?? 0) + dt; // the clock runs whether or not survival rewards are on
+    await this.#master(p, c);
+    if (!sv) return;
     let earned = false;
     for (;;) {
       const hours = sv.firstHours + (c.survivedCount ?? 0) * sv.everyHours;
@@ -629,15 +647,18 @@ export class Bonuses {
       const who = clean(args.slice(simple ? 1 : 2).join(' '));
       if (!verb || !who) return help;
       if (verb === 'questreset') {
-        // Works for offline players too, by the name they last quested under or their AlderonId.
-        const quests = (this.state.quests ??= {});
-        const qid = (await this.resolve(who)) ?? Object.keys(quests).find((k) => quests[k].name?.toLowerCase() === who.toLowerCase());
-        if (!qid || !quests[qid]) return `${who} has no quest progress.`;
-        const had = quests[qid].count;
-        delete quests[qid];
+        // Wipes the quest count of the creature the player is on, or of all their creatures
+        // if they are not spawned in.
+        const qid = await this.resolve(who);
+        const mine = Object.values(this.state.characters).filter((x) => (qid ? x.alderonId === qid : x.player?.toLowerCase() === who.toLowerCase()));
+        const cur = qid && this.current(qid)?.c;
+        const targets = (cur ? [cur] : mine).filter((x) => x.quests);
+        if (!targets.length) return `${who} has no quest progress.`;
+        const had = targets.map((x) => `${x.name} ${x.quests}`).join(', ');
+        for (const x of targets) x.quests = 0;
         this.save();
-        this.log(`quests: ${who} reset from ${had} by ${by}`);
-        return `Quest progress for ${who} wiped (was ${had}). Their role is unchanged.`;
+        this.log(`master: quest counts reset for ${who} (${had}) by ${by}`);
+        return `Quest progress wiped for ${who} - ${had}. Roles and marks already earned are unchanged.`;
       }
       const id = await this.resolve(who);
       const cur = id && this.current(id);

@@ -695,46 +695,6 @@ test('survival: maxBonus caps the stat, the role still arrives later', async () 
   assert.equal(Math.round(g.get('DamageMultiplier') * 100), 105);
 });
 
-test('quest role: counts across creatures and deaths, promotes once, admin can wipe', async () => {
-  const g = fakeGame();
-  let role = 'None';
-  const sent = []; const told = [];
-  const send = async (cmd) => {
-    sent.push(cmd);
-    if (cmd.startsWith('promote')) { role = cmd.split(' ').slice(2).join(' '); return `User ${g.BOB} has been promoted to ${role}.`; }
-    return (await g.send(cmd)).replace('Role: None', `Role: ${role}`);
-  };
-  const b = new Bonuses({ file: tmpBuffFile(), send, tell: async (p, x) => told.push(x), cfg: { quests: { role: 'Master Quester', target: 5 } } });
-  const quest = (cid) => b.onEvent(...g.event('PlayerQuestComplete', { CharacterID: cid, Quest: 'Collect Mushrooms' }));
-  const promotes = () => sent.filter((c) => c.startsWith('promote'));
-
-  await quest('CHAR1'); await quest('CHAR1');
-  await b.onEvent(...g.event('PlayerLeave', { FromDeath: true })); // death keeps progress
-  await quest('CHAR2'); await quest('CHAR2');                        // another creature counts too
-  assert.equal(b.questProgress(g.BOB), 'You have completed 4 of 5 quests towards Master Quester.');
-  assert.equal(promotes().length, 0);
-  await quest('CHAR1');
-  assert.deepEqual(promotes(), ['promote 123-456-789 Master Quester']);
-  assert.deepEqual(told, ['You have completed 5 quests! You are now a Master Quester!']);
-  await quest('CHAR1'); await quest('CHAR1');
-  assert.equal(promotes().length, 1, 'only once');
-  assert.equal(b.questProgress(g.BOB), 'You have completed 7 quests. Master Quester earned.');
-
-  assert.match(await b.admin(['questreset', 'Bob'], { by: 'admin' }), /wiped \(was 7\)/);
-  assert.equal(b.questProgress(g.BOB), 'You have completed 0 of 5 quests towards Master Quester.');
-  assert.match(await b.admin(['questreset', 'Bob']), /no quest progress/);
-});
-
-test('quest role: staff keep their role; a listed lower role is replaced', async () => {
-  for (const [start, replaces, promoted] of [['Moderator', [], 0], ['Survivalist', ['Survivalist'], 1], ['Survivalist', [], 0]]) {
-    const g = fakeGame();
-    const sent = [];
-    const send = async (cmd) => { sent.push(cmd); return cmd.startsWith('promote') ? 'User x has been promoted to Master Quester.' : (await g.send(cmd)).replace('Role: None', `Role: ${start}`); };
-    const b = new Bonuses({ file: tmpBuffFile(), send, cfg: { quests: { role: 'Master Quester', target: 1, replaces } } });
-    await b.onEvent(...g.event('PlayerQuestComplete'));
-    assert.equal(sent.filter((c) => c.startsWith('promote')).length, promoted, `${start} / ${replaces}`);
-  }
-});
 
 test('hatching an existing creature again (same CharacterID) wipes it and re-rolls', async () => {
   const g = fakeGame();
@@ -1088,4 +1048,79 @@ test('stats that move during play never cause a bonus to be added twice', async 
   await b.admin(['clear', 'Bob']);
   assert.equal(g.get('BleedingHealRate'), 0.032);
   assert.equal(g.get('MaxHealth'), 140);
+});
+
+test('master role: needs hours survived AND quests on the same creature; pays once per creature', async () => {
+  const g = fakeGame();
+  let role = 'None';
+  const sent = []; const told = [];
+  const send = async (cmd) => {
+    sent.push(cmd);
+    if (cmd.startsWith('promote')) { role = cmd.split(' ').slice(2).join(' '); return `User ${g.BOB} has been promoted to ${role}.`; }
+    if (cmd.startsWith('addmarks')) return 'Marks added.';
+    return (await g.send(cmd)).replace('Role: None', `Role: ${role}`);
+  };
+  let t = 0;
+  const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, tell: async (p, x) => told.push(x), cfg: { master: { role: 'Master Survivalist', hours: 10, quests: 5, marks: 50000, replaces: ['Survivalist'] } } });
+  const play = async (hours) => { for (let i = 0; i < hours * 120; i++) { t += 30000; await b.sweep(); } };
+  const quest = (cid = 'CHAR1') => b.onEvent(...g.event('PlayerQuestComplete', { CharacterID: cid }));
+  const paid = () => sent.filter((c) => c.startsWith('addmarks'));
+  const spawn = (cid) => b.onEvent(...g.event('PlayerRespawn', { CharacterID: cid, CharacterName: cid === 'CHAR1' ? 'Rexy' : 'Other' }));
+
+  await spawn('CHAR1');
+  await b.sweep();
+  for (let i = 0; i < 5; i++) await quest();
+  assert.equal(paid().length, 0, 'quests alone are not enough');
+  assert.match(b.questProgress(g.BOB), /Rexy - 5 of 5 quests, survived 0h 0m of 10h towards Master Survivalist/);
+
+  await play(6);
+  await b.onEvent(...g.event('PlayerLeave', { FromDeath: true })); // dies at 6h: clock resets, quests stay
+  g.spawn();
+  await spawn('CHAR1');
+  await b.sweep();
+  await play(9.9);
+  assert.equal(paid().length, 0);
+  await play(0.2);
+  assert.deepEqual(paid(), ['addmarks 123-456-789 50000']);
+  assert.deepEqual(sent.filter((c) => c.startsWith('promote')), ['promote 123-456-789 Master Survivalist']);
+  assert.deepEqual(told, ['Rexy has survived 10 hours and completed 5 quests! You earned 50000 Marks.', 'You are now a Master Survivalist!']);
+  await play(5); await quest();
+  assert.equal(paid().length, 1, 'once per creature');
+  assert.equal(b.questProgress(g.BOB), 'Rexy has earned Master Survivalist.');
+
+  // Another creature has its own clock and its own quest count.
+  await b.onEvent(...g.event('PlayerLeave'));
+  g.spawn();
+  await spawn('CHAR2');
+  await b.sweep();
+  assert.match(b.questProgress(g.BOB), /Other - 0 of 5 quests, survived 0h 0m/);
+  for (let i = 0; i < 5; i++) await quest('CHAR2');
+  await play(10.1);
+  assert.equal(paid().length, 2, 'a second creature that qualifies is paid too');
+  assert.equal(sent.filter((c) => c.startsWith('promote')).length, 1);
+
+  assert.match(await b.admin(['questreset', 'Bob'], { by: 'admin' }), /Quest progress wiped for Bob - \w+ 5\./); // only the creature he is on
+  assert.equal(b.current(g.BOB).c.quests, 0);
+});
+
+test('master role: never replaces a staff role, and keeps trying if the role does not exist yet', async () => {
+  for (const [start, promoteReply, expectPromotes] of [['Moderator', 'x has been promoted', 0], ['None', 'Role does not exist.', 3], ['Survivalist', 'User x has been promoted to Master Survivalist.', 1]]) {
+    const g = fakeGame();
+    let role = start;
+    const sent = [];
+    const send = async (cmd) => {
+      sent.push(cmd);
+      if (cmd.startsWith('promote')) { if (/has been promoted/.test(promoteReply)) role = 'Master Survivalist'; return promoteReply; }
+      if (cmd.startsWith('addmarks')) return 'ok';
+      return (await g.send(cmd)).replace('Role: None', `Role: ${role}`);
+    };
+    let t = 0;
+    const b = new Bonuses({ file: tmpBuffFile(), send, now: () => t, cfg: { master: { role: 'Master Survivalist', hours: 1, quests: 1, marks: 10, replaces: ['Survivalist'] } } });
+    await b.onEvent(...g.event('PlayerRespawn'));
+    await b.sweep();
+    await b.onEvent(...g.event('PlayerQuestComplete'));
+    for (let i = 0; i < 122; i++) { t += 30000; await b.sweep(); }
+    assert.equal(sent.filter((c) => c.startsWith('addmarks')).length, 1, `${start}: marks paid exactly once`);
+    assert.equal(sent.filter((c) => c.startsWith('promote')).length, expectPromotes, `${start}: promote attempts`);
+  }
 });

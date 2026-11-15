@@ -128,49 +128,11 @@ Under `bonuses`:
 
 ```json
 "survival": { "role": "Survivalist", "roleHours": 10, "firstHours": 5, "everyHours": 5,
-              "attribute": "DamageMultiplier", "amount": 0.01, "maxBonus": 0.01,
+              "attribute": "DamageMultiplier", "amount": 0.01, "maxBonus": 0.1,
               "text": "Ability damage is now +{total}%.", "textScale": 100 }
 ```
 
 Each creature has a clock that runs only while it is spawned in and goes back to zero when it dies (`PlayerLeave` with `FromDeath`). At `firstHours`, and every `everyHours` after (optionally up to `maxHours`), the creature gains `amount` of `attribute`; up to `maxBonus` in total; add `"marks": 1000` to pay marks as well or instead. The stat bonus lasts for that life only and is re-applied like any other bonus. The role is given at `roleHours`, only to players whose role is `None`, so staff and other earned roles are never overwritten. `text` is the message (`{total}` is the bonus so far times `textScale`). Players check their clock with `.survival`.
 
-## Quest role
-`"quests": { "role": "Master Quester", "target": 50, "replaces": ["Survivalist"] }` under `bonuses` counts every quest a player completes, on any creature (`PlayerQuestComplete` webhook). Death doesn't reduce it. At `target` the player is promoted to `role` if their current role is `None` or one of `replaces`; add `"marks"` for a one-time payout. Players check progress with `.quests`. An admin wipes a player's count with `.bonus questreset <player>` (their role is left as it is).
-
-## Log to Discord
-Set `"discordLog": { "url": "<Discord channel webhook URL>", "events": true }` in `bot/config.json` and everything the bot logs is also posted to that channel: commands, inherits, nest rewards, survival, quests, skin purchases, RCON connects. With `events` on, game events are logged as one line each too (spawn, leave, death, quest, nest, purchase, public chat; whispers are left out). Lines are sent in batches every few seconds, and mentions are disabled. The top-level `"name"` (currently `Carnagebot`) is the name the messages are posted under. The webhook URL is a secret: keep it in `config.json`, which is not committed.
-
-## Discord account linking
-Players can be required to link their AlderonId to a Discord account before they may stay on the game server (`bot/src/linking.js`).
-
-1. In game the player types `.link` and is sent a one-time code (valid 10 minutes).
-2. In Discord they run `/link code:<code>`. One AlderonId per Discord account, and one Discord account per AlderonId.
-3. Anyone online and unlinked after `graceMinutes` is kicked with `kickReason`. The timer restarts each time they join. A linked player who has left the Discord server is unlinked the next time they join the game.
-
-```json
-"linking": {
-  "mode": "off",
-  "graceMinutes": 5,
-  "kickReason": "Must link AlderonID to play on Carnage server.",
-  "exemptRoles": ["Server Owner", "Senior Moderator", "Moderator", "Trial Moderator"],
-  "discord": { "token": "<bot token>", "guildId": "<Discord server id>", "linkedRoleId": "<role id>" }
-}
-```
-
-`mode` is `off`, `warn` (messages and "WOULD KICK" log lines, nobody is kicked) or `enforce`. Players with an exempt role and the bot's `admins` are never kicked. Links are stored in `bot/links.json`.
-
-Set `linking.discord.linkedRoleId` to give that Discord role to everyone who links. For this the bot needs the **Manage Roles** permission and its own role must sit above the linked role in the server's role list. Discord removes roles when someone leaves, so a linked player who turns up without the role has left and rejoined: they are unlinked and must link again. `.unlink` / `/unlink` take the role away.
-
-The Discord side needs its own bot application (Developer Portal), invited to the server with the `bot` and `applications.commands` scopes. It needs no privileged intents and no channel permissions: it only answers the `/link` and `/unlink` slash commands, and replies are visible only to the person who ran them. `/unlink` is hidden from non-admins by default; grant it to staff in Server Settings > Integrations. In game, admins can use `.unlink <player>`. The token can also be supplied as the `POT_DISCORD_TOKEN` environment variable.
-
-## Discord role buttons
-`rolePanels` in `bot/config.json` makes the Discord bot post a message with one button per role; a click adds that role and a second click removes it (`bot/src/rolepanels.js`).
-
-```json
-"rolePanels": [
-  { "key": "main", "channelId": "<channel id>", "text": "**Pick your roles**\nClick a button to get that role. Click it again to remove it.",
-    "roles": [ { "id": "<role id>", "emoji": "🔔" }, { "id": "<role id>", "emoji": "📝", "label": "Changelogs" } ] }
-]
-```
-
-A button's label is the role's name unless `label` is given. The bot needs View Channel and Send Messages in that channel, Manage Roles, and every listed role must sit below the bot's own role. The posted message id is kept in `bot/role-panels.json`, so after a config change a restart edits the existing panel rather than posting another. Only roles listed on a panel can ever be granted this way.
+## Master role
+`"master": { "role": "Master Survivalist", "hours": 10, "quests": 50, "marks": 50000, "replaces": ["Survivalist"] }` under `bonuses`. A creature earns it when it has survived `hours` without dying and has itself completed `quests` quests (`PlayerQuestComplete` webhook). The quest count belongs to the creature and is kept through death; the survival clock is not. The player is paid `marks` while on that creature (marks belong to the creature in this game), once per creature, and promoted to `role` if their current role is `None` or one of `replaces`. If the promotion fails, for example because the role has not been created on the game server yet, it is tried again on later checks. Players check progress with `.quests`; an admin wipes a creature's quest count with `.bonus questreset <player>`. A creature that is hatched again starts over.

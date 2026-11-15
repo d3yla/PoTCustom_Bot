@@ -72,7 +72,7 @@ A brand-new creature that wasn't nested gets a smaller, luck-based set.
 
 Stay alive and your creature hits harder.
 
-- Survive **5 hours** on a creature and it gains **+1% ability damage**. This is separate from the Ability Damage inherit and adds to it.
+- **+1% ability damage for every 5 hours survived**, up to a maximum of **+10%** at 50 hours. This is separate from the Ability Damage inherit and adds to it.
 - The clock only runs while you are spawned in as that creature. Logging out pauses it, and nothing is earned while you're offline.
 - **Dying removes the bonus and resets that creature's clock to zero.** Your inherits are not affected.
 
@@ -80,13 +80,11 @@ Stay alive and your creature hits harder.
 
 **Survivalist**
 - Earned when one of your creatures survives **10 hours** without dying.
-- Once earned, it is yours to keep.
 
-**Master Quester**
-- Earned by completing **50 quests**.
-- Quests on any of your creatures count towards the same total.
-- Dying does not reduce your progress.
-- Master Quester ranks above Survivalist. If you hold Survivalist and reach 50 quests, you become a Master Quester.
+**Master Survivalist**
+- Earned by a single creature that has **survived 10 hours without dying** and **completed 50 quests** itself.
+- Quests only count for the creature that did them. They are kept if it dies; the survival clock is not.
+- Reward: **50,000 Marks**, paid to that creature.
 
 ## Chat commands
 
@@ -96,6 +94,6 @@ Type these in game chat. Commands start with a full stop.
 | --- | --- |
 | `.inherit` | The inherits on your current creature |
 | `.survival` | How long your creature has survived, its damage bonus and the next reward |
-| `.quests` | Your progress towards Master Quester |
+| `.quests` | Your creature's progress towards Master Survivalist |
 | `.rules` | Server rules |
 | `.help` | All commands available to you |

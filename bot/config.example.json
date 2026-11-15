@@ -890,16 +890,19 @@
       "amount": 0.01,
       "text": "Ability damage is now +{total}%.",
       "textScale": 100,
-      "maxBonus": 0.01
+      "maxBonus": 0.1
     },
-    "quests": {
-      "role": "Master Quester",
-      "target": 50,
+    "showPercent": false,
+    "master": {
+      "role": "Master Survivalist",
+      "hours": 10,
+      "quests": 50,
+      "marks": 50000,
       "replaces": [
-        "Survivalist"
+        "Survivalist",
+        "Master Quester"
       ]
-    },
-    "showPercent": false
+    }
   },
   "commands": {
     "heal": {
