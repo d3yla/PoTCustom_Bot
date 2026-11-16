@@ -43,7 +43,11 @@ export class GrowthStorm {
   /** Call every tickSec. Starts and ends storms, and pays out the extra growth. */
   async tick() {
     const t = this.now();
-    const minutes = this.lastTick == null ? 0 : Math.min((t - this.lastTick) / 60000, 3); // never back-pay a long gap
+    const prev = this.lastTick;
+    // An admin storm that ran out since the last tick only counts up to the moment it ended.
+    const until = prev != null && this.forcedUntil > prev && this.forcedUntil < t ? this.forcedUntil : t;
+    const minutes = prev == null ? 0 : Math.min((until - prev) / 60000, 3); // never back-pay a long gap
+    const wasOn = this.active;
     this.lastTick = t;
     this.weather = weatherIn(await this.send('serverinfo'));
     const forced = t < this.forcedUntil;
@@ -56,16 +60,17 @@ export class GrowthStorm {
       this.active = on;
       this.log(`storm: ${on ? `started (${forced ? 'admin' : `weather ${this.weather}`})` : 'ended'}`);
       await this.send(`systemmessageall ${on ? this.cfg.startText : this.cfg.endText}`).catch(() => {});
-      return; // the first full minute is paid on the next tick
     }
-    if (!on || !minutes) return;
+    // Time is earned for the stretch since the last tick, so it counts if the storm was on
+    // during it: the tick that starts a storm earns nothing, the tick that ends one still does.
+    if (!wasOn || !minutes) return;
     if (!(this.cfg.payoutGrowth > 0)) return;
     const need = this.cfg.payoutMinutes;
     for (const p of playersIn(await this.send('playerinfoall'))) {
       if (p.growth >= 1) continue; // adults have nothing left to grow
       let banked = (this.banked.get(p.id) ?? 0) + minutes;
-      while (banked >= need) {
-        banked -= need;
+      while (banked + 1e-6 >= need) {
+        banked = Math.max(0, banked - need);
         const r = String(await this.send(`rewardgrowth ${p.id} ${this.cfg.payoutGrowth}`).catch((e) => `failed: ${e.message}`));
         this.log(`storm: ${p.name} (${p.dino}) paid ${this.cfg.payoutGrowth} growth for ${need} minutes in the storm: ${r.replace(/^\([^)]*\):\s*/, '').trim() || '(no reply)'}`);
       }

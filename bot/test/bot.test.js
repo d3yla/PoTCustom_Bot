@@ -1303,3 +1303,24 @@ test('growth storm: admin start and stop, permissions, and the sky is given back
   assert.ok(sent.includes('weather ClearSky'));
   assert.equal(s.active, false);
 });
+
+test('growth storm: a 10 minute admin storm pays its full 10 minutes even when it ends between ticks', async () => {
+  let weather = 'ClearSky'; let t = 0; const sent = [];
+  const send = async (cmd) => {
+    if (cmd === 'serverinfo') return `Weather: ${weather}`;
+    if (cmd === 'playerinfoall') return 'Name: Kid / AGID: 111-111-111 / Dinosaur: Rex / Role: None / Marks: 0 / Growth: 0.4 / Location: (X=1)';
+    if (cmd.startsWith('weather ')) weather = cmd.slice(8);
+    sent.push(cmd); return '';
+  };
+  const s = new GrowthStorm({ send, now: () => t, cfg: { payoutMinutes: 10, payoutGrowth: 0.0025 } });
+  const paid = () => sent.filter((c) => c.startsWith('rewardgrowth')).length;
+  await s.tick();
+  t += 29000; await s.command(['10'], { by: 'Mod', may: true }); // started 29s after a tick
+  t += 31000; await s.tick();
+  for (let i = 0; i < 9; i++) { t += 60000; await s.tick(); }
+  assert.equal(paid(), 0, '9 min 31 s in: not yet');
+  t += 60000; await s.tick(); // the storm ran out 29 s ago
+  assert.equal(s.active, false);
+  assert.equal(paid(), 1, 'the last stretch up to the end still counts');
+  assert.ok((s.banked.get('111-111-111') ?? 0) < 0.01, 'and nothing past the end is banked');
+});
