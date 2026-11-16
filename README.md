@@ -154,4 +154,12 @@ While the game's weather is rain or a storm, every spawned-in creature that is s
 
 Measured on the live server: creatures do not grow just by existing, and `RewardGrowth <player> X` pays X multiplied by the species' `Core.GrowthPerSecond` value for its stage, spread over 60 seconds. So one `payoutGrowth` is fair across species in the same way quest rewards are. Each player banks the minutes they spend spawned in during a storm; every `payoutMinutes` earns one payout, and leftover minutes carry over to the next storm. The start and end are announced to everyone.
 
+**Categories.** Later measurements: with passive growth on, every species grows at the same rate, while `RewardGrowth` is scaled by species, so one `payoutGrowth` is not an even boost. A species listed in `storm.categories` instead gets growth added directly (`ModAttr <id> Growth x`, exact and species-independent):
+
+```json
+"categories": [{ "name": "Apex", "growHours": 5, "stormMinutes": 30, "savesMinutes": 30, "dinos": ["Tyrannosaurus", "..."] }]
+```
+
+Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` grow, so each storm minute adds `savesMinutes / stormMinutes / (growHours * 60)` growth (0.003333 for the example). Species names are matched ignoring case and spaces; a species in no category gets the default `payoutGrowth`, and is logged once.
+
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.

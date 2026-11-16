@@ -1324,3 +1324,23 @@ test('growth storm: a 10 minute admin storm pays its full 10 minutes even when i
   assert.equal(paid(), 1, 'the last stretch up to the end still counts');
   assert.ok((s.banked.get('111-111-111') ?? 0) < 0.01, 'and nothing past the end is banked');
 });
+
+test('growth storm: a category adds growth directly, sized from its grow time; other species get the default payout', async () => {
+  let weather = 'Rain'; let t = 0; const sent = []; const logs = [];
+  const send = async (cmd) => {
+    if (cmd === 'serverinfo') return `Weather: ${weather}`;
+    if (cmd === 'playerinfoall') return 'Name: A / AGID: 111-111-111 / Dinosaur: Tyrannosaurus / Role: None / Marks: 0 / Growth: 0.4 / Location: (X=1)\nName: B / AGID: 222-222-222 / Dinosaur: EdmontosaurusAnnectens / Role: None / Marks: 0 / Growth: 0.999 / Location: (X=1)\nName: C / AGID: 333-333-333 / Dinosaur: Bristlewing / Role: None / Marks: 0 / Growth: 0.4 / Location: (X=1)\nName: D / AGID: 444-444-444 / Dinosaur: Tyrannosaurus / Role: None / Marks: 0 / Growth: 1 / Location: (X=1)';
+    sent.push(cmd); return '';
+  };
+  const s = new GrowthStorm({ send, now: () => t, log: (m) => logs.push(m), cfg: { payoutMinutes: 1, payoutGrowth: 0.00025,
+    categories: [{ name: 'Apex', growHours: 5, stormMinutes: 30, savesMinutes: 30, dinos: ['Tyrannosaurus', 'Edmontosaurus Annectens'] }] } });
+  await s.tick(); t += 60000; await s.tick();
+  assert.deepEqual(sent.filter((c) => /^(modattr|rewardgrowth)/.test(c)), [
+    'modattr 111-111-111 Growth 0.003333', // one minute of a 5 hour grow
+    'modattr 222-222-222 Growth 0.001',    // never past adult; the name matches without its space
+    'rewardgrowth 333-333-333 0.00025',    // not in a category
+  ]);
+  assert.equal(logs.filter((l) => /no storm category/.test(l)).length, 1);
+  t += 60000; await s.tick();
+  assert.equal(logs.filter((l) => /no storm category/.test(l)).length, 1, 'said once per species');
+});

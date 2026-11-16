@@ -13,13 +13,15 @@
 // to the next storm, so nobody loses time when the rain stops at minute 9.
 //
 // config.storm: { payoutMinutes, payoutGrowth, weather, natural, tickSec, forceWeather,
-//                 clearWeather, roles, startText, endText }
+//                 clearWeather, roles, startText, endText, categories }
 import { playersIn } from './buffs.js';
 
 /** The weather name in a ServerInfo reply, or null. */
 export function weatherIn(reply) {
   return /Weather:\s*([A-Za-z_ ]+?)\s*(?:\/|$)/m.exec(String(reply ?? ''))?.[1] ?? null;
 }
+
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export class GrowthStorm {
   constructor({ send, cfg = {}, log = () => {}, now = Date.now }) {
@@ -36,6 +38,18 @@ export class GrowthStorm {
     this.lastTick = null;
     this.weather = null;
     this.banked = new Map(); // alderonId -> storm minutes not yet paid out
+    // Categories: a species in one gets growth added directly instead of the default payout.
+    // { name, growHours, stormMinutes, savesMinutes, dinos }: sitting through `stormMinutes`
+    // of storm saves `savesMinutes` of a `growHours` grow (0 to adult). So each storm minute
+    // adds savesMinutes / stormMinutes minutes' worth of growth, a minute being 1 / (growHours * 60).
+    this.cfg.categories ??= [];
+    this.cats = new Map();
+    this.unlisted = new Set();
+    for (const c of this.cfg.categories) {
+      const cat = { name: c.name, perMinute: (c.savesMinutes / c.stormMinutes) / (c.growHours * 60) };
+      if (!(cat.perMinute > 0)) throw new Error(`storm category ${c.name}: growHours, stormMinutes and savesMinutes must be positive numbers`);
+      for (const d of c.dinos ?? []) this.cats.set(norm(d), cat);
+    }
   }
 
   matches(weather) { return !!weather && this.cfg.weather.some((w) => weather.toLowerCase().includes(String(w).toLowerCase())); }
@@ -64,18 +78,38 @@ export class GrowthStorm {
     // Time is earned for the stretch since the last tick, so it counts if the storm was on
     // during it: the tick that starts a storm earns nothing, the tick that ends one still does.
     if (!wasOn || !minutes) return;
-    if (!(this.cfg.payoutGrowth > 0)) return;
     const need = this.cfg.payoutMinutes;
     for (const p of playersIn(await this.send('playerinfoall'))) {
       if (p.growth >= 1) continue; // adults have nothing left to grow
+      const cat = this.categoryOf(p.dino);
+      if (!cat && !(this.cfg.payoutGrowth > 0)) continue;
+      if (!cat && this.cfg.categories.length && !this.unlisted.has(p.dino)) {
+        this.unlisted.add(p.dino);
+        this.log(`storm: ${p.dino} is in no storm category, it gets the default payout`);
+      }
       let banked = (this.banked.get(p.id) ?? 0) + minutes;
+      let growth = p.growth;
       while (banked + 1e-6 >= need) {
         banked = Math.max(0, banked - need);
-        const r = String(await this.send(`rewardgrowth ${p.id} ${this.cfg.payoutGrowth}`).catch((e) => `failed: ${e.message}`));
-        this.log(`storm: ${p.name} (${p.dino}) paid ${this.cfg.payoutGrowth} growth for ${need} minutes in the storm: ${r.replace(/^\([^)]*\):\s*/, '').trim() || '(no reply)'}`);
+        if (cat) {
+          // Growth is added directly, so the amount is exact and the same for every species.
+          const add = Number(Math.min(cat.perMinute * need, 1 - growth).toFixed(6));
+          if (!(add > 0)) break;
+          growth += add;
+          const r = String(await this.send(`modattr ${p.id} Growth ${add}`).catch((e) => `failed: ${e.message}`));
+          this.log(`storm: ${p.name} (${p.dino}, ${cat.name}) +${add} growth for ${need} minutes in the storm: ${r.replace(/^\([^)]*\):\s*/, '').trim() || '(no reply)'}`);
+        } else {
+          const r = String(await this.send(`rewardgrowth ${p.id} ${this.cfg.payoutGrowth}`).catch((e) => `failed: ${e.message}`));
+          this.log(`storm: ${p.name} (${p.dino}) paid ${this.cfg.payoutGrowth} growth for ${need} minutes in the storm: ${r.replace(/^\([^)]*\):\s*/, '').trim() || '(no reply)'}`);
+        }
       }
       this.banked.set(p.id, banked);
     }
+  }
+
+  /** The storm category a species belongs to (names compared without spaces or case), or null. */
+  categoryOf(dino) {
+    return this.cats.get(norm(dino)) ?? null;
   }
 
   /** Start an admin storm for `minutes`. */
