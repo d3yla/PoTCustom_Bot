@@ -1344,3 +1344,46 @@ test('growth storm: a category adds growth directly, sized from its grow time; o
   t += 60000; await s.tick();
   assert.equal(logs.filter((l) => /no storm category/.test(l)).length, 1, 'said once per species');
 });
+
+import { Streaks } from '../src/streak.js';
+
+test('login streak: pays after 10 minutes spawned in, once a day, grows, keeps one missed day, resets after two', async () => {
+  const DAY = 86400e3; let t = 100 * DAY + 3600e3; const sent = []; const told = []; let online = true; let linked = true;
+  const send = async (cmd) => {
+    if (cmd === 'playerinfoall') return online ? 'Name: Kid / AGID: 111-111-111 / Dinosaur: Rex / Role: None / Marks: 0 / Growth: 0.4 / Location: (X=1)\nName: Menu / AGID: 333-333-333 / Dinosaur: - / Role: None / Marks: 0 / Growth: 0 / Location: (-)' : 'Total Players: 0.';
+    sent.push(cmd); return '';
+  };
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'streak-')), 's.json');
+  const make = () => new Streaks({ file, send, now: () => t, isLinked: () => linked, tell: async (p, m) => told.push(`${p}: ${m}`),
+    cfg: { milestones: [{ day: 3, marks: 500 }] } });
+  let s = make();
+  const minutes = async (n) => { for (let i = 0; i < n; i++) { t += 60000; await s.tick(); } };
+  const play = async () => { await s.tick(); await minutes(10); };
+
+  await s.tick(); await minutes(9);
+  assert.deepEqual(sent, [], 'nine minutes: not yet');
+  assert.match(s.status('111-111-111'), /day 1 pays 20 Marks after 1 more minute spawned in today/);
+  await minutes(1);
+  assert.deepEqual(sent, ['addmarks 111-111-111 20']);
+  assert.deepEqual(told, ['Kid: Day 1 login streak: +20 Marks. Come back tomorrow for 30.']);
+  await minutes(30);
+  assert.equal(sent.length, 1, 'once a day, and nobody at character select is paid');
+  assert.match(s.status('111-111-111'), /day 1, claimed today. Tomorrow pays 30 Marks/);
+
+  s = make(); // survives a bot restart
+  t += DAY; await play();
+  assert.equal(sent.at(-1), 'addmarks 111-111-111 30');
+  t += 2 * DAY; await play(); // missed one day: the streak carries on
+  assert.deepEqual(sent.slice(-2), ['addmarks 111-111-111 40', 'addmarks 111-111-111 500'], 'day 3, and its one-time milestone');
+  assert.match(told.at(-1), /3 day login streak! Bonus: \+500 Marks/);
+  t += 3 * DAY; // missed two days: back to day 1
+  assert.match(s.status('111-111-111'), /Your last streak ended. day 1 pays 20/);
+  await play();
+  assert.equal(sent.at(-1), 'addmarks 111-111-111 20');
+  for (let d = 2; d <= 9; d++) { t += DAY; await play(); }
+  assert.deepEqual(sent.slice(-8), [30, 40, 50, 60, 80, 100, 100, 100].map((m) => `addmarks 111-111-111 ${m}`), 'tops out at 100, milestone not paid twice');
+
+  linked = false; t += DAY; const n = sent.length; await play();
+  assert.equal(sent.length, n, 'unlinked players earn nothing');
+  assert.match(s.status('111-111-111'), /Link your account/);
+});

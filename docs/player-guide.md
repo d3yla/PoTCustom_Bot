@@ -90,6 +90,25 @@ Members with the **Fossil Fam** role in our Discord, whose account is linked, al
 - **5,000 Marks once every 24 hours** for each creature you already own, paid when you spawn in as that creature. A creature you create during those 24 hours gets its first payout in the next 24-hour period.
 - Fossil Fam stays your in-game role even if you earn Master Survivalist. You still receive the Master Survivalist reward.
 
+## Daily login streak
+
+Play every day and earn Marks. Your account must be linked to Discord.
+
+| Streak day | Marks |
+| --- | --- |
+| 1 | 20 |
+| 2 | 30 |
+| 3 | 40 |
+| 4 | 50 |
+| 5 | 60 |
+| 6 | 80 |
+| 7 and after | 100 |
+
+- Paid once a day, automatically, after you have been spawned in for **10 minutes**. The Marks go to the creature you are playing at that moment.
+- A new day starts at **00:00 UTC**.
+- Miss one day and your streak carries on. Miss two days in a row and it starts again at day 1.
+- Reach a **30 day streak** for a one-time bonus of **500 Marks**.
+
 ## Chat commands
 
 Type these in game chat. Commands start with a full stop.
@@ -99,4 +118,5 @@ Type these in game chat. Commands start with a full stop.
 | `.inherit` | The inherits on your current creature |
 | `.survival` | How long your creature has survived, its damage bonus and the next reward |
 | `.quests` | Your creature's progress towards Master Survivalist |
+| `.streak` | Your login streak and the next reward |
 | `.help` | All commands available to you |

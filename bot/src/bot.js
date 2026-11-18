@@ -17,6 +17,7 @@ import { Linking } from './linking.js';
 import { DiscordBot, LINK_COMMANDS } from './discordbot.js';
 import { RolePanels } from './rolepanels.js';
 import { GrowthStorm } from './storm.js';
+import { Streaks } from './streak.js';
 import { playersIn } from './buffs.js';
 
 const cfg = loadConfig();
@@ -235,9 +236,17 @@ if (sniff) {
     log(`Growth storms: ${sc.payoutGrowth} growth per ${sc.payoutMinutes} minutes in ${sc.weather.join('/')}`);
   }
 
+  // ---- daily login streak (see streak.js) ----------------------------------------------
+  const kc = cfg.streak;
+  const streaks = kc.enabled === false ? null : new Streaks({ file: kc.file, send, tell, log, cfg: kc, isLinked: (id) => !linking || !!linking.linked(id) });
+  if (streaks) {
+    setInterval(() => { if (rcon.connected) streaks.tick().catch((e) => log(`streak: tick failed: ${e.message}`)); }, kc.tickSec * 1000);
+    log(`Login streaks: ${streaks.cfg.rewards.join('/')} marks, after ${streaks.cfg.minMinutes} minutes spawned in, ${Object.keys(streaks.state.players).length} players tracked`);
+  }
+
   // Bot commands are only answered in the chat channels listed in commandChannels (e.g. Local),
   // to keep them out of Global. Anywhere else they are ignored without a reply.
-  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...(storm ? [sc.command] : []), ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
+  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...(storm ? [sc.command] : []), ...(streaks ? [kc.command] : []), ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
   const wrongChannel = (chat, parsed) => {
     const allowed = (cfg.commandChannels ?? []).map((x) => String(x).toLowerCase());
     if (!allowed.length || !parsed || !chat.channel || allowed.includes(chat.channel.toLowerCase())) return false;
@@ -262,6 +271,13 @@ if (sniff) {
         log(`  ${reply}`);
         await tell(chat.player, reply);
       } catch (e) { log(`  storm command error: ${e.message}`); }
+      return;
+    }
+    if (streaks && parsed?.name === kc.command) {
+      log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
+      const reply = chat.alderonId ? streaks.status(chat.alderonId) : 'Could not read your AlderonID.';
+      log(`  ${reply}`);
+      await tell(chat.player, reply).catch(() => {});
       return;
     }
     if (linking && (parsed?.name === lc.command || parsed?.name === 'unlink')) {

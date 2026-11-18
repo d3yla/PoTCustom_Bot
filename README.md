@@ -163,3 +163,14 @@ Measured on the live server: creatures do not grow just by existing, and `Reward
 Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` grow, so each storm minute adds `savesMinutes / stormMinutes / (growHours * 60)` growth (0.003333 for the example). Species names are matched ignoring case and spaces; a species in no category gets the default `payoutGrowth`, and is logged once.
 
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.
+
+## Daily login streak
+
+`bot/src/streak.js`, state in `bot/streaks.json`. Off unless `streak.enabled` is true.
+
+```json
+"streak": { "enabled": true, "rewards": [20, 30, 40, 50, 60, 80, 100], "minMinutes": 10, "resetHourUtc": 0,
+            "graceDays": 1, "milestones": [{ "day": 30, "marks": 500 }] }
+```
+
+Once a day (days start at `resetHourUtc`), a linked player who has been spawned in for `minMinutes` is paid the Marks for their streak day; the last `rewards` entry repeats from then on. Missing up to `graceDays` days in a row keeps the streak, more resets it to day 1. Each milestone pays once per player, ever. `.streak` shows a player where they stand.
