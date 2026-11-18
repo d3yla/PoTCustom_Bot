@@ -116,7 +116,7 @@ Spend Marks in the shop. The price comes from the creature you are playing.
 | Item | Price | How |
 | --- | --- | --- |
 | Inherit re-roll | 2,000 Marks | `.buy reroll` lists your creature's inherits with numbers, then `.buy reroll 2` swaps number 2 for a new random inherit |
-| Weather change | 500 Marks | `.buy weather` lists the options, then `.buy weather fog` |
+| Weather change | 4,000 Marks | `.buy weather` lists the options, then `.buy weather fog` |
 
 - A re-roll always gives a different stat from the ones your creature already has. Its strength (+1, +2 or +3) is rolled fresh, so it can come out weaker or stronger.
 - Weather can be changed once every 30 minutes, by anyone, and not during a Growth Storm. Rain and storms are not for sale.

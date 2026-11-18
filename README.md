@@ -171,7 +171,7 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 ```json
 "shop": { "enabled": true, "items": {
   "reroll":  { "price": 2000 },
-  "weather": { "price": 500, "cooldownMinutes": 30, "options": ["ClearSky", "Cloudy", "Overcast", "Fog", "Snow"] } } }
+  "weather": { "price": 4000, "cooldownMinutes": 30, "options": ["ClearSky", "Cloudy", "Overcast", "Fog", "Snow"] } } }
 ```
 
 - `reroll`: swaps one tiered inherit of the current creature (chosen by its number in `.inherit` order) for a random stat the creature does not hold, at a newly rolled tier. Needs `bonuses` enabled.
