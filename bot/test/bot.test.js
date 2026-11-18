@@ -1387,3 +1387,77 @@ test('login streak: pays after 10 minutes spawned in, once a day, grows, keeps o
   assert.equal(sent.length, n, 'unlinked players earn nothing');
   assert.match(s.status('111-111-111'), /Link your account/);
 });
+
+import { Shop } from '../src/shop.js';
+
+test('shop: inherit re-roll swaps one chosen inherit for a new stat, charges marks, refuses without enough', async () => {
+  const g = fakeGame();
+  let marks = 1500; const cmds = [];
+  const send = async (cmd) => {
+    const [name, , n] = cmd.split(' ');
+    if (name === 'removemarks') { marks -= Number(n); cmds.push(cmd); return 'Removed.'; }
+    if (name === 'addmarks') { marks += Number(n); cmds.push(cmd); return 'Added.'; }
+    const r = await g.send(cmd);
+    return name === 'playerinfo' ? r.replace('Marks: 0', `Marks: ${marks}`) : r;
+  };
+  const stages = [
+    { name: 'Hatchling', growth: 0, pick: 1, pool: [{ attribute: 'MaxHealth', tiers: [5, 10, 15] }] },
+    { name: 'Juvenile', growth: 0.25, pick: 1, pool: [{ attribute: 'MaxHealth', tiers: [5, 10, 15] }, { attribute: 'MaxStamina', tiers: [4, 8, 12] }, { attribute: 'CombatWeight', tiers: [5, 8, 15] }] },
+  ];
+  const b = new Bonuses({ file: tmpBuffFile(), send, random: () => 0.5, cfg: { stages, unique: true, showPercent: false, labels: { MaxHealth: 'Max Health', MaxStamina: 'Max Stamina', CombatWeight: 'Combat Weight' } } });
+  const shop = new Shop({ send, bonuses: b, cfg: { items: { reroll: { price: 1000 } } } });
+  const who = { id: g.BOB, player: 'Bob' };
+  assert.equal(shop.list(), 'Shop - Inherit re-roll 1000 Marks (.buy reroll)');
+  assert.equal(await shop.purchase(['reroll'], who), 'Spawn in first, then try again.');
+
+  await b.onEvent(...g.event('PlayerRespawn'));
+  assert.equal(await shop.purchase(['reroll'], who), 'This creature has no inherits to re-roll.');
+  await b.admin(['nest', 'Bob']);
+  assert.equal(b.mine(g.BOB), 'Rexy has inherited +2 Max Health');
+  assert.equal(g.get('MaxHealth'), 110);
+  assert.match(await shop.purchase(['reroll'], who), /Re-roll which inherit\? 1 \+2 Max Health\. Type \.buy reroll <number>\. Costs 1000 Marks/);
+  assert.match(await shop.purchase(['reroll', '2'], who), /Re-roll which inherit/);
+  assert.equal(marks, 1500, 'asking costs nothing');
+
+  const reply = await shop.purchase(['reroll', '1'], who);
+  assert.match(reply, /^Rexy traded \+2 Max Health for \+2 (Max Stamina|Combat Weight)\. 1000 Marks spent\.$/);
+  assert.equal(marks, 500);
+  assert.equal(g.get('MaxHealth'), 100, 'the old bonus is off the creature');
+  const stat = /Max Stamina/.test(reply) ? 'MaxStamina' : 'CombatWeight';
+  const near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.01, `${why}: ${a} vs ${b}`); // a marker stat carries the bot's tiny marker
+  near(g.get(stat), g.base(stat) * 1.08, 'and the new one is on');
+  assert.match(b.mine(g.BOB), /^Rexy has inherited \+2 (Max Stamina|Combat Weight)$/);
+  await b.sweep();
+  near(g.get(stat), g.base(stat) * 1.08, 'not added twice');
+
+  assert.equal(await shop.purchase(['reroll', '1'], who), 'That costs 1000 Marks and this creature has 500.');
+  assert.equal(marks, 500);
+  assert.match(await shop.purchase(['boat'], who), /does not sell that/);
+});
+
+test('shop: weather change costs marks, has a cooldown, is announced, and is blocked during a Growth Storm', async () => {
+  let marks = 5000; let t = 0; let weather = 'ClearSky'; const said = []; const storm = { active: false };
+  const send = async (cmd) => {
+    const [name, a, b] = cmd.split(' ');
+    if (name === 'playerinfo') return `Name: Bob / AGID: 123-456-789 / Dinosaur: Rex / Role: None / Marks: ${marks} / Growth: 0.5 / Location: (X=1)`;
+    if (name === 'removemarks') { marks -= Number(b); return ''; }
+    if (name === 'addmarks') { marks += Number(b); return ''; }
+    if (name === 'weather') { if (a === 'Snow') return "Weather type 'snow' is not supported."; weather = a; return `Weather successfully set to '${a.toLowerCase()}'.`; }
+    return '';
+  };
+  const shop = new Shop({ send, storm, now: () => t, announce: async (m) => said.push(m), cfg: { items: { weather: { price: 500, cooldownMinutes: 30, options: ['ClearSky', 'Fog', 'Snow'] } } } });
+  const who = { id: '123-456-789', player: 'Bob' };
+  assert.equal(await shop.purchase(['weather'], who), 'Weather options - ClearSky, Fog, Snow. Type .buy weather <option>. Costs 500 Marks.');
+  assert.match(await shop.purchase(['weather', 'storm'], who), /Weather options/, 'storm weather is not for sale');
+  storm.active = true;
+  assert.equal(await shop.purchase(['weather', 'fog'], who), 'The weather cannot be changed during a Growth Storm.');
+  storm.active = false;
+  assert.equal(await shop.purchase(['weather', 'fog'], who), 'Weather set to Fog. 500 Marks spent.');
+  assert.deepEqual([weather, marks, said], ['Fog', 4500, ['Bob paid 500 Marks to change the weather to Fog.']]);
+  t += 10 * 60000;
+  assert.equal(await shop.purchase(['weather', 'ClearSky'], who), 'The weather was changed recently. It can be bought again in 20 minutes.');
+  t += 20 * 60000;
+  assert.equal(await shop.purchase(['weather', 'Snow'], who), 'The weather could not be changed. Your Marks were returned.');
+  assert.equal(marks, 4500);
+  assert.equal(await shop.purchase(['weather', 'ClearSky'], who), 'Weather set to ClearSky. 500 Marks spent.');
+});

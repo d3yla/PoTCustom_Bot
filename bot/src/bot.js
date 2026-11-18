@@ -18,6 +18,7 @@ import { DiscordBot, LINK_COMMANDS } from './discordbot.js';
 import { RolePanels } from './rolepanels.js';
 import { GrowthStorm } from './storm.js';
 import { Streaks } from './streak.js';
+import { Shop } from './shop.js';
 import { playersIn } from './buffs.js';
 
 const cfg = loadConfig();
@@ -244,9 +245,14 @@ if (sniff) {
     log(`Login streaks: ${streaks.cfg.rewards.join('/')} marks, after ${streaks.cfg.minMinutes} minutes spawned in, ${Object.keys(streaks.state.players).length} players tracked`);
   }
 
+  // ---- marks shop (see shop.js) -------------------------------------------------------
+  const hc = cfg.shop;
+  const shop = hc.enabled === false ? null : new Shop({ send, bonuses, storm, log, cfg: hc, announce: (text) => send(`systemmessageall ${safeText(text)}`) });
+  if (shop) log(`Shop: ${shop.list()}`);
+
   // Bot commands are only answered in the chat channels listed in commandChannels (e.g. Local),
   // to keep them out of Global. Anywhere else they are ignored without a reply.
-  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...(storm ? [sc.command] : []), ...(streaks ? [kc.command] : []), ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
+  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...(storm ? [sc.command] : []), ...(streaks ? [kc.command] : []), ...(shop ? [hc.command, hc.buyCommand] : []), ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
   const wrongChannel = (chat, parsed) => {
     const allowed = (cfg.commandChannels ?? []).map((x) => String(x).toLowerCase());
     if (!allowed.length || !parsed || !chat.channel || allowed.includes(chat.channel.toLowerCase())) return false;
@@ -271,6 +277,15 @@ if (sniff) {
         log(`  ${reply}`);
         await tell(chat.player, reply);
       } catch (e) { log(`  storm command error: ${e.message}`); }
+      return;
+    }
+    if (shop && (parsed?.name === hc.command || parsed?.name === hc.buyCommand)) {
+      log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
+      try {
+        const reply = parsed.name === hc.command ? shop.list() : await shop.purchase(parsed.args, { id: chat.alderonId, player: sanitize(chat.player) });
+        log(`  ${reply}`);
+        await tell(chat.player, reply);
+      } catch (e) { log(`  shop command error: ${e.message}`); }
       return;
     }
     if (streaks && parsed?.name === kc.command) {

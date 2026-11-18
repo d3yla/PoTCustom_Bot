@@ -109,6 +109,18 @@ Play every day and earn Marks. Your account must be linked to Discord.
 - Miss one day and your streak carries on. Miss two days in a row and it starts again at day 1.
 - Reach a **30 day streak** for a one-time bonus of **500 Marks**.
 
+## Shop
+
+Spend Marks in the shop. The price comes from the creature you are playing.
+
+| Item | Price | How |
+| --- | --- | --- |
+| Inherit re-roll | 2,000 Marks | `.buy reroll` lists your creature's inherits with numbers, then `.buy reroll 2` swaps number 2 for a new random inherit |
+| Weather change | 500 Marks | `.buy weather` lists the options, then `.buy weather fog` |
+
+- A re-roll always gives a different stat from the ones your creature already has. Its strength (+1, +2 or +3) is rolled fresh, so it can come out weaker or stronger.
+- Weather can be changed once every 30 minutes, by anyone, and not during a Growth Storm. Rain and storms are not for sale.
+
 ## Chat commands
 
 Type these in game chat. Commands start with a full stop.
@@ -119,4 +131,5 @@ Type these in game chat. Commands start with a full stop.
 | `.survival` | How long your creature has survived, its damage bonus and the next reward |
 | `.quests` | Your creature's progress towards Master Survivalist |
 | `.streak` | Your login streak and the next reward |
+| `.shop` | What the shop sells and the prices |
 | `.help` | All commands available to you |

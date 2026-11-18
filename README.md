@@ -164,6 +164,19 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.
 
+## Marks shop
+
+`bot/src/shop.js`. Off unless `shop.enabled` is true. `.shop` lists the items, `.buy <item> [choice]` buys one with the Marks of the creature being played (`PlayerInfo` to read the balance, `RemoveMarks` to charge, `AddMarks` to refund if the purchase then fails).
+
+```json
+"shop": { "enabled": true, "items": {
+  "reroll":  { "price": 2000 },
+  "weather": { "price": 500, "cooldownMinutes": 30, "options": ["ClearSky", "Cloudy", "Overcast", "Fog", "Snow"] } } }
+```
+
+- `reroll`: swaps one tiered inherit of the current creature (chosen by its number in `.inherit` order) for a random stat the creature does not hold, at a newly rolled tier. Needs `bonuses` enabled.
+- `weather`: sets the weather for everyone and announces who paid. One purchase per `cooldownMinutes` server-wide, refused during a Growth Storm. Keep the storm's weather (`storm.weather`) out of `options`, or a purchase starts a Growth Storm.
+
 ## Daily login streak
 
 `bot/src/streak.js`, state in `bot/streaks.json`. Off unless `streak.enabled` is true.

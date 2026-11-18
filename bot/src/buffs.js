@@ -666,6 +666,54 @@ export class Bonuses {
     return list ? `${c.name} has inherited ${list}` : `${c.name} has no inherited bonuses${c.nested ? ' yet' : ''}.`;
   }
 
+  // ---- re-rolling one inherit (used by the shop) -----------------------------------
+
+  /** The tiered inherits on the caller's current creature, in `.inherit` order: [{ attribute, text }]. */
+  rerollable(id) {
+    const c = id && this.current(id)?.c;
+    if (!c) return null;
+    return Object.entries(c.percent ?? {}).map(([a, p]) => ({ attribute: a, text: this.tierText(a, c.tier?.[a] ?? '?', p) }));
+  }
+
+  /**
+   * Swap inherit number `n` (1-based, `.inherit` order) on the caller's current creature for
+   * a new random one: a stat the creature does not hold, at a freshly rolled tier.
+   * Returns { ok, message, was, now }.
+   */
+  reroll(id, n) {
+    return this.#serial(async () => {
+      const c = id && this.current(id)?.c;
+      const list = this.rerollable(id);
+      if (!c || !list) return { ok: false, message: 'Spawn in first, then try again.' };
+      const old = list[n - 1];
+      if (!old) return { ok: false, message: list.length ? `Pick a number from 1 to ${list.length}.` : `${c.name} has no inherits to re-roll.` };
+      // Every tiered stat any stage can give, minus the ones this creature holds (the one
+      // being replaced included, so a re-roll always changes the stat).
+      const seen = new Set(Object.keys(c.percent));
+      const pool = [];
+      for (const st of this.cfg.stages) for (const o of st.pool ?? []) if (o.tiers && !seen.has(o.attribute)) { seen.add(o.attribute); pool.push(o); }
+      const [pick] = rollStage({ pool, pick: 1 }, this.random);
+      if (!pick) return { ok: false, message: 'There is no other inherit left to roll.' };
+      await this.#strip(id, c); // stats back to their own values; #apply below puts the new set on
+      const percent = {}; const tier = {};
+      for (const a of Object.keys(c.percent)) { // keep the order, so the numbers players see stay put
+        const k = a === old.attribute ? pick.attribute : a;
+        percent[k] = a === old.attribute ? pick.percent : c.percent[a];
+        tier[k] = a === old.attribute ? pick.tier : c.tier?.[a];
+      }
+      c.percent = percent; c.tier = tier;
+      c.inherited = (c.inherited ?? []).map((a) => (a === old.attribute ? pick.attribute : a));
+      const now = this.tierText(pick.attribute, pick.tier, pick.percent);
+      c.log.push({ at: new Date().toISOString(), why: 'reroll', was: old.attribute, picks: [pick] });
+      c.quiet = false;
+      this.save();
+      this.log(`bonus: ${c.name} (${c.player}) re-rolled ${old.text} into ${now}`);
+      const failed = await this.#apply(id, c).catch(() => true);
+      if (failed) await this.#applyFailed(c);
+      return { ok: true, was: old.text, now, name: c.name };
+    });
+  }
+
   /**
    * Admin: [attr, amount, ...player] | ["show", ...player] | ["clear", ...player] | ["nest", ...player]
    * Acts on the creature the player is spawned in as.
