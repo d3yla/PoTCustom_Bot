@@ -176,7 +176,7 @@ export class Bonuses {
       const t = String(type).toLowerCase();
       const id = field(body, 'PlayerAlderonId') ?? field(body, 'AlderonId');
       const cid = field(body, 'CharacterID');
-      const growth = Number(field(body, 'DinosaurGrowth'));
+      let growth = Number(field(body, 'DinosaurGrowth'));
 
       if (t === 'playerjoinnest') return this.#joinedNest(body);
       if (t === 'playerquestcomplete' && isId(id)) await this.#quest(id, body).catch((e) => this.log(`quests: failed for ${id}: ${e.message}`));
@@ -193,6 +193,10 @@ export class Bonuses {
         return this.save();
       }
       if (!isId(id) || !cid) return;
+      // The growth in a webhook can be wrong (seen live: 0.25 reported for a hatchling at 0.15,
+      // and 1.00 for a creature at 0.21), so ask the game when the player is there to ask.
+      const live = await this.read(id, 'Growth').catch(() => null);
+      if (live != null) growth = live;
 
       if (t === 'playerrespawn') {
         this.state.active[id] = cid;

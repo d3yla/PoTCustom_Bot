@@ -1461,3 +1461,20 @@ test('shop: weather change costs marks, has a cooldown, is announced, and is blo
   assert.equal(marks, 4500);
   assert.equal(await shop.purchase(['weather', 'ClearSky'], who), 'Weather set to ClearSky. 500 Marks spent.');
 });
+
+test('inherits go by the creature\'s real growth, not the growth a webhook reports', async () => {
+  const g = fakeGame();
+  let real = 0.15;
+  const send = async (cmd) => (/^getattr \S+ Growth$/i.test(cmd) ? `(${cmd}): Property growth is ${real}.` : g.send(cmd));
+  const stages = [
+    { name: 'Hatchling', growth: 0, pick: 1, pool: [{ attribute: 'MaxHealth', amount: 50 }] },
+    { name: 'Juvenile', growth: 0.25, pick: 1, pool: [{ attribute: 'MaxStamina', amount: 10 }] },
+  ];
+  const b = new Bonuses({ file: tmpBuffFile(), send, cfg: { stages } });
+  await b.onEvent('PlayerJoinNest', { PlayerName: 'Bob', PlayerAlderonId: g.BOB, NestOwnerName: 'Mum', NestOwnerAlderonId: '999-999-999', InviteType: 'Baby' });
+  await b.onEvent(...g.event('PlayerRespawn', { DinosaurGrowth: 0.25 })); // the webhook overstates it
+  assert.deepEqual(b.current(g.BOB).c.stages, ['Hatchling'], 'no Juvenile inherit at 0.15');
+  real = 0.26;
+  await b.onEvent(...g.event('PlayerQuestComplete', { DinosaurGrowth: 0.25 }));
+  assert.deepEqual(b.current(g.BOB).c.stages, ['Hatchling', 'Juvenile']);
+});
