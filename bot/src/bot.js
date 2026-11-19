@@ -19,6 +19,7 @@ import { RolePanels } from './rolepanels.js';
 import { GrowthStorm } from './storm.js';
 import { Streaks } from './streak.js';
 import { Shop } from './shop.js';
+import { FamilyBoost } from './family.js';
 import { playersIn } from './buffs.js';
 
 const cfg = loadConfig();
@@ -243,6 +244,14 @@ if (sniff) {
   if (streaks) {
     setInterval(() => { if (rcon.connected) streaks.tick().catch((e) => log(`streak: tick failed: ${e.message}`)); }, kc.tickSec * 1000);
     log(`Login streaks: ${streaks.cfg.rewards.join('/')} marks, after ${streaks.cfg.minMinutes} minutes spawned in, ${Object.keys(streaks.state.players).length} players tracked`);
+  }
+
+  // ---- family growth boost (see family.js) -------------------------------------------
+  const fc = cfg.family;
+  const family = fc.enabled === false || !bonuses ? null : new FamilyBoost({ send, bonuses, log, cfg: fc });
+  if (family) {
+    setInterval(() => { if (rcon.connected) family.tick().catch((e) => log(`family: tick failed: ${e.message}`)); }, fc.tickSec * 1000);
+    log(`Family boost: baby +${family.cfg.babyBoost * 100}%, parent +${family.cfg.parentBoost * 100}% growth within ${family.cfg.rangeMeters} m`);
   }
 
   // ---- marks shop (see shop.js) -------------------------------------------------------

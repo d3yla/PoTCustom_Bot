@@ -35,6 +35,7 @@ export function loadConfig(file = process.env.POT_BOT_CONFIG || path.join(root, 
   cfg.streak = { enabled: false, command: 'streak', tickSec: 60, file: 'streaks.json', ...cfg.streak };
   cfg.streak.file = path.resolve(root, cfg.streak.file);
   cfg.shop = { enabled: false, command: 'shop', buyCommand: 'buy', items: {}, ...cfg.shop, prefix: cfg.prefix };
+  cfg.family = { enabled: false, tickSec: 60, ...cfg.family };
   cfg.storm = { enabled: false, command: 'storm', payoutMinutes: 10, payoutGrowth: 0, weather: ['rain', 'storm'], natural: true, tickSec: 60, roles: [], ...cfg.storm };
   cfg.rolePanels ??= [];
   cfg.rolePanelsFile = path.resolve(root, 'role-panels.json');

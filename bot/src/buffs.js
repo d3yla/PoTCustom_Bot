@@ -230,6 +230,8 @@ export class Bonuses {
     await this.#rewardParent(body, type, child).catch((e) => this.log(`nest: parent reward failed: ${e.message}`));
     if (!this.cfg.adoption && /adopt/i.test(type)) return;
     const nest = { at: new Date().toISOString(), type, parent: field(body, 'ParentName'), parentId: field(body, 'ParentAlderonId') };
+    // Which of the parent's creatures laid the nest (the one they are on right now).
+    if (nest.parentId && this.state.active[nest.parentId]) nest.parentCid = this.state.active[nest.parentId];
     // If the webhook is about the child's own creature we know which one it is; otherwise
     // wait for that player's next hatchling to spawn.
     const cid = field(body, 'PlayerAlderonId') === child ? field(body, 'CharacterID') : null;

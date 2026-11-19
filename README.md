@@ -164,6 +164,16 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.
 
+## Family growth boost
+
+`bot/src/family.js`. Off unless `family.enabled` is true. Needs `bonuses` (it uses the nest parentage recorded there).
+
+```json
+"family": { "enabled": true, "babyBoost": 0.10, "parentBoost": 0.10, "gameBabyBoost": 0.03, "rangeMeters": 50 }
+```
+
+While a nested creature is within `rangeMeters` of the parent it hatched from, the bot adds a share of whatever each of them grew since the last tick (`ModAttr <id> Growth x`). The game itself gives the baby +3% next to its parent (measured), so the baby is topped up to `babyBoost` in total. Jumps larger than `maxPerMinute` (admin commands) are not boosted.
+
 ## Marks shop
 
 `bot/src/shop.js`. Off unless `shop.enabled` is true. `.shop` lists the items, `.buy <item> [choice]` buys one with the Marks of the creature being played (`PlayerInfo` to read the balance, `RemoveMarks` to charge, `AddMarks` to refund if the purchase then fails).

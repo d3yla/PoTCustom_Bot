@@ -1478,3 +1478,42 @@ test('inherits go by the creature\'s real growth, not the growth a webhook repor
   await b.onEvent(...g.event('PlayerQuestComplete', { DinosaurGrowth: 0.25 }));
   assert.deepEqual(b.current(g.BOB).c.stages, ['Hatchling', 'Juvenile']);
 });
+
+import { FamilyBoost, positionsIn } from '../src/family.js';
+
+test('family boost: baby and parent get extra growth only while close, sized from what they really grew', async () => {
+  let t = 0; const sent = [];
+  const pos = { kid: [0, 0, 0, 0.3], mum: [1000, 0, 0, 0.9] };
+  const send = async (cmd) => {
+    if (cmd === 'playerinfoall') return `Name: Kid / AGID: 111-111-111 / Dinosaur: Rex / Role: None / Marks: 0 / Growth: ${pos.kid[3]} / Location: (X=${pos.kid[0]} Y=${pos.kid[1]} Z=${pos.kid[2]})\nName: Mum / AGID: 222-222-222 / Dinosaur: Rex / Role: None / Marks: 0 / Growth: ${pos.mum[3]} / Location: (X=${pos.mum[0]} Y=0 Z=0)\nName: Menu / AGID: 333-333-333 / Dinosaur: - / Role: None / Marks: 0 / Growth: 0 / Location: (-)`;
+    sent.push(cmd);
+    const [, id, , n] = cmd.split(' ');
+    (id === '111-111-111' ? pos.kid : pos.mum)[3] += Number(n); // the game adds it
+    return `Property growth modified by ${n}.`;
+  };
+  assert.equal(positionsIn(await send('playerinfoall')).length, 2);
+  const bonuses = { state: { active: { '111-111-111': 'KID', '222-222-222': 'MUM' } },
+    current: (id) => (id === '111-111-111' ? { c: { nested: { parentId: '222-222-222', parentCid: 'MUM' } } } : { c: {} }) };
+  const f = new FamilyBoost({ send, bonuses, now: () => t, cfg: { babyBoost: 0.1, parentBoost: 0.1, gameBabyBoost: 0.03, rangeMeters: 50 } });
+  const minute = async (kid, mum) => { t += 60000; pos.kid[3] += kid; pos.mum[3] += mum; await f.tick(); };
+  await f.tick();
+  await minute(0.00275, 0.004);
+  assert.deepEqual(sent, ['modattr 111-111-111 Growth 0.000187', 'modattr 222-222-222 Growth 0.0004'], 'baby topped up from the game\'s 3% to 10%, parent +10%');
+  await minute(0.00275, 0);
+  assert.equal(sent.length, 3, 'the growth the bot added is not boosted again, and a parent that did not grow gets nothing');
+  assert.equal(sent[2], 'modattr 111-111-111 Growth 0.000187');
+
+  await minute(0.5, 0);
+  assert.equal(sent.length, 3, 'a jump from an admin command is not boosted');
+  pos.mum[0] = 20000; // 200 m away
+  await minute(0.00267, 0.004);
+  assert.equal(sent.length, 3, 'apart: no boost');
+  pos.mum[0] = 0; bonuses.state.active['222-222-222'] = 'OTHER'; // parent on a different creature
+  await minute(0.00267, 0.004);
+  assert.equal(sent.length, 3);
+  bonuses.state.active['222-222-222'] = 'MUM';
+  await minute(0.00275, 0.004);
+  assert.equal(sent.length, 4, 'back on the right creature: the baby is boosted at once, the parent from the next tick');
+  await minute(0.00275, 0.004);
+  assert.equal(sent.length, 6);
+});
