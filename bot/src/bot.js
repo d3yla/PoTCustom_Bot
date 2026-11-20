@@ -20,6 +20,7 @@ import { GrowthStorm } from './storm.js';
 import { Streaks } from './streak.js';
 import { Shop } from './shop.js';
 import { FamilyBoost } from './family.js';
+import { RestartCountdown } from './restarts.js';
 import { playersIn } from './buffs.js';
 
 const cfg = loadConfig();
@@ -166,6 +167,7 @@ if (sniff) {
   // ---- Discord account linking (see linking.js) -------------------------------------
   const lc = cfg.linking;
   let linking = null;
+  let discordApi = null; // the connected Discord bot, for features outside linking
   if (lc.mode !== 'off' || lc.discord?.token) {
     let discord = null;
     const roleId = lc.discord?.linkedRoleId;
@@ -211,6 +213,7 @@ if (sniff) {
       });
       d.start().then(async () => {
         discord = d;
+        discordApi = d;
         // Daily marks (bonuses.daily) go to linked players who hold that Discord role.
         perkCheck = async (id) => {
           const link = linking.linked(id);
@@ -252,6 +255,22 @@ if (sniff) {
   if (family) {
     setInterval(() => { if (rcon.connected) family.tick().catch((e) => log(`family: tick failed: ${e.message}`)); }, fc.tickSec * 1000);
     log(`Family boost: baby +${family.cfg.babyBoost * 100}%, parent +${family.cfg.parentBoost * 100}% growth within ${family.cfg.rangeMeters} m`);
+  }
+
+  // ---- restart countdown in Discord (see restarts.js) --------------------------------
+  const rc = cfg.restarts;
+  if (rc.enabled !== false && rc.channelId) {
+    const post = async (content) => {
+      if (!discordApi) { log('restarts: Discord is not connected, notice not posted'); return null; }
+      const r = await discordApi.api('POST', `/channels/${rc.channelId}/messages`, { content, allowed_mentions: { parse: [] } });
+      if (!r.ok) { log(`restarts: COULD NOT post in channel ${rc.channelId} (${r.status} ${r.json?.message ?? ''}). The bot needs View Channel and Send Messages there.`); return null; }
+      return r.json.id;
+    };
+    const remove = async (id) => { await discordApi?.api('DELETE', `/channels/${rc.channelId}/messages/${id}`); };
+    const restarts = new RestartCountdown({ post, remove, file: rc.file, log, cfg: rc });
+    setInterval(() => restarts.tick().catch((e) => log(`restarts: tick failed: ${e.message}`)), rc.tickSec * 1000);
+    restarts.tick().catch(() => {});
+    log(`Restart countdown: ${rc.timesUtc.join(', ')} UTC, Discord notices ${restarts.marks.filter(Boolean).join('/')} minutes before`);
   }
 
   // ---- marks shop (see shop.js) -------------------------------------------------------

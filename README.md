@@ -164,6 +164,16 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.
 
+## Restart countdown in Discord
+
+`bot/src/restarts.js`. Off unless `restarts.enabled` is true. The game server restarts itself at the times in its Game.ini (`ScheduledRestartTimes`, UTC) and shows its own countdown in game; the bot does not restart anything. It posts a notice in a Discord channel before each restart and one when it happens.
+
+```json
+"restarts": { "enabled": true, "channelId": "<Discord channel id>", "timesUtc": ["00:00", "06:00", "12:00", "18:00"], "warnMinutes": [15, 5, 1] }
+```
+
+`timesUtc` must match the game's restart times. Notices use Discord's live timestamps, so each reads "in 5 minutes" and shows the time in the reader's own time zone. Each new notice deletes the bot's previous one (set `keepOld` to true to keep them). `message` and `nowMessage` change the wording (`{when}`, `{time}`, `{minutes}`). The bot needs View Channel and Send Messages in that channel. A bot that starts between two warnings does not post the ones it missed.
+
 ## Family growth boost
 
 `bot/src/family.js`. Off unless `family.enabled` is true. Needs `bonuses` (it uses the nest parentage recorded there).

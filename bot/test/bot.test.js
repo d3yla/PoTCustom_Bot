@@ -1517,3 +1517,49 @@ test('family boost: baby and parent get extra growth only while close, sized fro
   await minute(0.00275, 0.004);
   assert.equal(sent.length, 6);
 });
+
+// ---- restart countdown ---------------------------------------------------------------
+import { RestartCountdown, parseTime } from '../src/restarts.js';
+
+test('restart countdown: posts each warning once, replaces the previous notice, skips stale ones', async () => {
+  const H = 3600e3;
+  let t = 5 * H + 40 * 60000; // 05:40 UTC on day 0
+  const posted = []; const removed = [];
+  const r = new RestartCountdown({
+    post: async (text) => { posted.push(text); return `m${posted.length}`; },
+    remove: async (id) => { removed.push(id); },
+    now: () => t, cfg: { timesUtc: ['0600', '12:00', '18:00', '00:00'], warnMinutes: [15, 5, 1] },
+  });
+  assert.equal(parseTime('0600'), 6 * H);
+  assert.throws(() => parseTime('25:00'));
+  assert.equal(r.next(), 6 * H);
+  assert.equal(r.next(18 * H + 1), 24 * H, 'after the last restart of the day comes midnight');
+  const step = async (sec) => { t += sec * 1000; await r.tick(); };
+  await r.tick();
+  await step(10);
+  assert.equal(posted.length, 0, 'nothing before the first mark');
+  t = 5 * H + 44 * 60000 + 55000; await r.tick(); // a gap under 5 minutes is fine
+  await step(10);
+  assert.equal(posted.length, 1);
+  assert.match(posted[0], new RegExp(`<t:${6 * 3600}:R>`));
+  await step(10);
+  assert.equal(posted.length, 1, 'each warning once');
+  t = 5 * H + 54 * 60000 + 55000; await r.tick(); // 10 minute gap: treated as a fresh start
+  await step(10);
+  assert.equal(posted.length, 2, 'the 5 minute warning');
+  assert.deepEqual(removed, ['m1'], 'the older notice is removed');
+  t = 5 * H + 59 * 60000 + 55000; await r.tick();
+  assert.equal(posted.length, 3, 'the 1 minute warning');
+  await step(10);
+  assert.equal(posted.length, 4);
+  assert.match(posted[3], /restarting now/);
+  assert.deepEqual(removed, ['m1', 'm2', 'm3']);
+  await step(10);
+  assert.equal(posted.length, 4);
+
+  // A bot that starts 3 minutes before a restart does not post the warnings it missed.
+  t = 12 * H - 3 * 60000;
+  const late = new RestartCountdown({ post: async (x) => { posted.push(x); return null; }, now: () => t, cfg: { timesUtc: ['12:00'] } });
+  await late.tick(); t += 10000; await late.tick();
+  assert.equal(posted.length, 4);
+});
