@@ -111,15 +111,23 @@ Play every day and earn Marks. Your account must be linked to Discord.
 
 ## Shop
 
-Spend Marks in the shop. The price comes from the creature you are playing.
+Spend Marks on tokens. The Marks come from the creature you are playing; the tokens go into your inventory and stay with you on any creature. You need a linked Discord account.
 
-| Item | Price | How |
-| --- | --- | --- |
-| Inherit re-roll | 2,000 Marks | `.buy reroll` lists your creature's inherits with numbers, then `.buy reroll 2` swaps number 2 for a new random inherit |
-| Weather change | 4,000 Marks | `.buy weather` lists the options, then `.buy weather fog` |
+| Token | Price | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Reroll Token | 2,000 Marks | None | Swaps one inherit of your current creature for a new random one |
+| Weather Token | 3,000 Marks | 2 hours | Sets the weather you choose for a random time, up to 1 hour. Rain and storms cannot be chosen |
+| 30 Storm Token | 5,000 Marks | 3 hours | Starts a 30 minute Growth Storm |
+| 60 Storm Token | 8,000 Marks | 6 hours | Starts a 1 hour Growth Storm |
 
-- A re-roll always gives a different stat from the ones your creature already has. Its strength (+1, +2 or +3) is rolled fresh, so it can come out weaker or stronger.
-- Weather can be changed once every 30 minutes, by anyone, and not during a Growth Storm. Rain and storms are not for sale.
+- `.buy reroll`, `.buy weather`, `.buy storm30` or `.buy storm60` buys one token.
+- `.use reroll` lists your inherits with numbers, for example `[1] +1 Bleed Heal [2] +2 Stamina Recovery`. `.use reroll 2` swaps number 2. `.buy reroll 2` buys a token and uses it in one go.
+- `.use weather` lists the options, then `.use weather fog`.
+- `.use storm30` or `.use storm60` starts the storm.
+- `.inv` shows your inventory. It holds 10 tokens in total, of any mix.
+- A re-roll always gives a different inherit from the ones your creature already has. Its strength (+1, +2 or +3) is rolled fresh, so it can come out weaker or stronger.
+- Cooldowns are shared by the whole server and start when a token is used. You can still buy and store tokens during a cooldown.
+- A token is only used up if it worked.
 
 ## Chat commands
 
@@ -132,4 +140,7 @@ Type these in game chat. Commands start with a full stop.
 | `.quests` | Your creature's progress towards Master Survivalist |
 | `.streak` | Your login streak and the next reward |
 | `.shop` | What the shop sells and the prices |
+| `.buy <item>` | Buy a token |
+| `.use <item>` | Use a token from your inventory |
+| `.inv` | Your token inventory |
 | `.help` | All commands available to you |

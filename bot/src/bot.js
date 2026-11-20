@@ -276,12 +276,15 @@ if (sniff) {
 
   // ---- marks shop (see shop.js) -------------------------------------------------------
   const hc = cfg.shop;
-  const shop = hc.enabled === false ? null : new Shop({ send, bonuses, storm, log, cfg: hc, announce: (text) => send(`systemmessageall ${safeText(text)}`) });
-  if (shop) log(`Shop: ${shop.list()}`);
+  const shop = hc.enabled === false ? null : new Shop({ send, bonuses, storm, log, cfg: hc, file: hc.file, isLinked: (id) => !linking || !!linking.linked(id), announce: (text) => send(`systemmessageall ${safeText(text)}`) });
+  if (shop) {
+    setInterval(() => { if (rcon.connected) shop.tick().catch((e) => log(`shop: tick failed: ${e.message}`)); }, 60000);
+    log(`Shop: ${shop.list()}`);
+  }
 
   // Bot commands are only answered in the chat channels listed in commandChannels (e.g. Local),
   // to keep them out of Global. Anywhere else they are ignored without a reply.
-  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...(storm ? [sc.command] : []), ...(streaks ? [kc.command] : []), ...(shop ? [hc.command, hc.buyCommand] : []), ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
+  const knownCommands = () => new Set(['help', 'commands', 'unlink', ...(storm ? [sc.command] : []), ...(streaks ? [kc.command] : []), ...(shop ? [hc.command, hc.buyCommand, hc.useCommand, hc.inventoryCommand, 'inventory'] : []), ...Object.keys(cfg.commands), bc.adminCommand, bc.playerCommand, bc.survivalCommand, bc.questCommand, lc.command]);
   const wrongChannel = (chat, parsed) => {
     const allowed = (cfg.commandChannels ?? []).map((x) => String(x).toLowerCase());
     if (!allowed.length || !parsed || !chat.channel || allowed.includes(chat.channel.toLowerCase())) return false;
@@ -308,10 +311,13 @@ if (sniff) {
       } catch (e) { log(`  storm command error: ${e.message}`); }
       return;
     }
-    if (shop && (parsed?.name === hc.command || parsed?.name === hc.buyCommand)) {
+    if (shop && [hc.command, hc.buyCommand, hc.useCommand, hc.inventoryCommand, 'inventory'].includes(parsed?.name)) {
       log(`[${via}] ${chat.player}${chat.alderonId ? ` (${chat.alderonId})` : ''}: ${chat.message}`);
       try {
-        const reply = parsed.name === hc.command ? shop.list() : await shop.purchase(parsed.args, { id: chat.alderonId, player: sanitize(chat.player) });
+        const who = { id: chat.alderonId, player: sanitize(chat.player) };
+        const reply = parsed.name === hc.command ? shop.list()
+          : parsed.name === hc.buyCommand ? await shop.purchase(parsed.args, who)
+            : parsed.name === hc.useCommand ? await shop.use(parsed.args, who) : shop.inventory(chat.alderonId);
         log(`  ${reply}`);
         await tell(chat.player, reply);
       } catch (e) { log(`  shop command error: ${e.message}`); }

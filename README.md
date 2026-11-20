@@ -186,16 +186,23 @@ While a nested creature is within `rangeMeters` of the parent it hatched from, t
 
 ## Marks shop
 
-`bot/src/shop.js`. Off unless `shop.enabled` is true. `.shop` lists the items, `.buy <item> [choice]` buys one with the Marks of the creature being played (`PlayerInfo` to read the balance, `RemoveMarks` to charge, `AddMarks` to refund if the purchase then fails).
+`bot/src/shop.js`. Off unless `shop.enabled` is true. Players buy tokens with the Marks of the creature being played (`PlayerInfo` to read the balance, `RemoveMarks` to charge). Tokens are kept per player in `inventory.json`, at most `maxItems` (default 10) in total, and only for players linked to Discord.
+
+- `.shop` lists the items. `.buy <item>` buys one token. `.buy <item> <choice>` buys one and uses it at once.
+- `.use <item> [choice]` uses a token; `.inv` shows the inventory.
+- `cooldownMinutes` is server-wide per item, starts when a token is used, and survives a bot restart. A token is only taken once its effect has happened.
 
 ```json
-"shop": { "enabled": true, "items": {
+"shop": { "enabled": true, "maxItems": 10, "items": {
   "reroll":  { "price": 2000 },
-  "weather": { "price": 4000, "cooldownMinutes": 30, "options": ["ClearSky", "Cloudy", "Overcast", "Fog", "Snow"] } } }
+  "weather": { "price": 3000, "cooldownMinutes": 120, "minMinutes": 15, "maxMinutes": 60, "options": ["ClearSky", "Cloudy", "Overcast", "Fog", "Snow"] },
+  "storm30": { "price": 5000, "cooldownMinutes": 180, "stormMinutes": 30, "announce": "A 30 minute growth storm has been used!" },
+  "storm60": { "price": 8000, "cooldownMinutes": 360, "stormMinutes": 60, "announce": "A 1 hour growth storm has been used!" } } }
 ```
 
 - `reroll`: swaps one tiered inherit of the current creature (chosen by its number in `.inherit` order) for a random stat the creature does not hold, at a newly rolled tier. Needs `bonuses` enabled.
-- `weather`: sets the weather for everyone and announces who paid. One purchase per `cooldownMinutes` server-wide, refused during a Growth Storm. Keep the storm's weather (`storm.weather`) out of `options`, or a purchase starts a Growth Storm.
+- `weather`: sets the chosen weather for a random whole number of minutes between `minMinutes` and `maxMinutes`. While it lasts the bot puts the weather back each minute if the game changes it; afterwards the game has it back. Refused during a Growth Storm. Keep the storm's weather (`storm.weather`) out of `options`.
+- Any other key with `stormMinutes`: starts a Growth Storm of that length (the same as a staff `.storm <minutes>`) and ends a held weather. Refused while a storm is active. Needs `storm` enabled.
 
 ## Daily login streak
 

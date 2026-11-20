@@ -1390,9 +1390,9 @@ test('login streak: pays after 10 minutes spawned in, once a day, grows, keeps o
 
 import { Shop } from '../src/shop.js';
 
-test('shop: inherit re-roll swaps one chosen inherit for a new stat, charges marks, refuses without enough', async () => {
+test('shop: tokens are bought into a 10 slot inventory; a re-roll token swaps one chosen inherit', async () => {
   const g = fakeGame();
-  let marks = 1500; const cmds = [];
+  let marks = 2500; const cmds = [];
   const send = async (cmd) => {
     const [name, , n] = cmd.split(' ');
     if (name === 'removemarks') { marks -= Number(n); cmds.push(cmd); return 'Removed.'; }
@@ -1405,61 +1405,110 @@ test('shop: inherit re-roll swaps one chosen inherit for a new stat, charges mar
     { name: 'Juvenile', growth: 0.25, pick: 1, pool: [{ attribute: 'MaxHealth', tiers: [5, 10, 15] }, { attribute: 'MaxStamina', tiers: [4, 8, 12] }, { attribute: 'CombatWeight', tiers: [5, 8, 15] }] },
   ];
   const b = new Bonuses({ file: tmpBuffFile(), send, random: () => 0.5, cfg: { stages, unique: true, showPercent: false, labels: { MaxHealth: 'Max Health', MaxStamina: 'Max Stamina', CombatWeight: 'Combat Weight' } } });
-  const shop = new Shop({ send, bonuses: b, cfg: { items: { reroll: { price: 1000 } } } });
+  const linked = new Set([g.BOB]);
+  const file = tmpBuffFile();
+  const mk = () => new Shop({ send, bonuses: b, file, isLinked: (id) => linked.has(id), cfg: { maxItems: 2, items: { reroll: { price: 1000 }, storm30: { price: 1, stormMinutes: 30 } } } });
+  let shop = mk();
   const who = { id: g.BOB, player: 'Bob' };
-  assert.equal(shop.list(), 'Shop - Inherit re-roll 1000 Marks (.buy reroll)');
-  assert.equal(await shop.purchase(['reroll'], who), 'Spawn in first, then try again.');
+  assert.equal(shop.list(), 'Shop - Reroll Token 1000 Marks (.buy reroll). Tokens go to your inventory (.inv); use one with .use <item>.', 'storm tokens are not sold without the storm system');
+  assert.equal(await shop.purchase(['reroll'], { id: '999-999-999', player: 'Eve' }), 'Link your account to Discord first to use the shop.');
+  assert.match(await shop.use(['reroll', '1'], who), /You have no Reroll Token\. Buy one with \.buy reroll \(1000 Marks\)/);
 
   await b.onEvent(...g.event('PlayerRespawn'));
-  assert.equal(await shop.purchase(['reroll'], who), 'This creature has no inherits to re-roll.');
+  assert.equal(await shop.purchase(['reroll'], who), 'Bought a Reroll Token for 1000 Marks. You hold 1 (inventory 1/2). Use it with .use reroll.');
+  assert.equal(marks, 1500);
+  assert.equal(shop.inventory(g.BOB), 'Inventory (1/2): 1 Reroll Token. Use one with .use <item>.');
+  assert.equal(await shop.use(['reroll', '1'], who), 'This creature has no inherits to re-roll.');
   await b.admin(['nest', 'Bob']);
   assert.equal(b.mine(g.BOB), 'Rexy has inherited +2 Max Health');
-  assert.equal(g.get('MaxHealth'), 110);
-  assert.match(await shop.purchase(['reroll'], who), /Re-roll which inherit\? 1 \+2 Max Health\. Type \.buy reroll <number>\. Costs 1000 Marks/);
-  assert.match(await shop.purchase(['reroll', '2'], who), /Re-roll which inherit/);
-  assert.equal(marks, 1500, 'asking costs nothing');
+  assert.equal(await shop.use(['reroll'], who), 'Re-roll which inherit? [1] +2 Max Health. Type .use reroll <number>. The new one is random.');
+  assert.match(await shop.use(['reroll', '2'], who), /Re-roll which inherit/);
+  assert.equal(shop.count(g.BOB, 'reroll'), 1, 'a token is only taken when it worked');
 
-  const reply = await shop.purchase(['reroll', '1'], who);
-  assert.match(reply, /^Rexy traded \+2 Max Health for \+2 (Max Stamina|Combat Weight)\. 1000 Marks spent\.$/);
-  assert.equal(marks, 500);
+  shop = mk(); // the inventory survives a bot restart
+  const reply = await shop.use(['Reroll', '1'], who);
+  assert.match(reply, /^Rexy traded \+2 Max Health for \+2 (Max Stamina|Combat Weight)\.$/);
+  assert.equal(shop.count(g.BOB, 'reroll'), 0);
+  assert.equal(marks, 1500, 'using a token costs no Marks');
   assert.equal(g.get('MaxHealth'), 100, 'the old bonus is off the creature');
   const stat = /Max Stamina/.test(reply) ? 'MaxStamina' : 'CombatWeight';
   const near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.01, `${why}: ${a} vs ${b}`); // a marker stat carries the bot's tiny marker
   near(g.get(stat), g.base(stat) * 1.08, 'and the new one is on');
-  assert.match(b.mine(g.BOB), /^Rexy has inherited \+2 (Max Stamina|Combat Weight)$/);
   await b.sweep();
   near(g.get(stat), g.base(stat) * 1.08, 'not added twice');
+  assert.match(shop.inventory(g.BOB), /Your inventory is empty \(0\/2\)/);
 
-  assert.equal(await shop.purchase(['reroll', '1'], who), 'That costs 1000 Marks and this creature has 500.');
-  assert.equal(marks, 500);
+  // `.buy reroll 1` buys and uses in one go.
+  assert.match(await shop.purchase(['reroll', '1'], who), /^Bought a Reroll Token for 1000 Marks\. Rexy traded \+2 .* for \+2 /);
+  assert.deepEqual([marks, shop.total(g.BOB)], [500, 0]);
+  assert.equal(await shop.purchase(['reroll'], who), 'That costs 1000 Marks and this creature has 500.');
+  marks = 5000;
+  assert.match(await shop.purchase(['reroll', '9'], who), /^Bought a Reroll Token for 1000 Marks\. It is in your inventory\. Re-roll which inherit/);
+  await shop.purchase(['reroll'], who);
+  assert.equal(await shop.purchase(['reroll'], who), 'Your inventory is full (2/2). Use a token first with .use <item>.');
+  assert.equal(marks, 3000);
   assert.match(await shop.purchase(['boat'], who), /does not sell that/);
 });
 
-test('shop: weather change costs marks, has a cooldown, is announced, and is blocked during a Growth Storm', async () => {
-  let marks = 5000; let t = 0; let weather = 'ClearSky'; const said = []; const storm = { active: false };
+test('shop: weather token holds a weather for a random time; storm tokens start a storm; cooldowns are server-wide', async () => {
+  let marks = 50000; let t = 0; let weather = 'ClearSky'; const said = []; const sent = [];
+  const storm = { active: false, started: [], async start(m, by) { this.started.push([m, by]); this.active = true; weather = 'Storm'; } };
   const send = async (cmd) => {
     const [name, a, b] = cmd.split(' ');
-    if (name === 'playerinfo') return `Name: Bob / AGID: 123-456-789 / Dinosaur: Rex / Role: None / Marks: ${marks} / Growth: 0.5 / Location: (X=1)`;
+    if (name === 'playerinfo') return `Name: Bob / AGID: ${a} / Dinosaur: Rex / Role: None / Marks: ${marks} / Growth: 0.5 / Location: (X=1)`;
     if (name === 'removemarks') { marks -= Number(b); return ''; }
-    if (name === 'addmarks') { marks += Number(b); return ''; }
-    if (name === 'weather') { if (a === 'Snow') return "Weather type 'snow' is not supported."; weather = a; return `Weather successfully set to '${a.toLowerCase()}'.`; }
+    if (name === 'serverinfo') return `Name: X / Weather: ${weather} / Players: 1`;
+    if (name === 'weather') { sent.push(cmd); if (a === 'Snow') return "Weather type 'snow' is not supported."; weather = a; return `Weather successfully set to '${a.toLowerCase()}'.`; }
     return '';
   };
-  const shop = new Shop({ send, storm, now: () => t, announce: async (m) => said.push(m), cfg: { items: { weather: { price: 500, cooldownMinutes: 30, options: ['ClearSky', 'Fog', 'Snow'] } } } });
-  const who = { id: '123-456-789', player: 'Bob' };
-  assert.equal(await shop.purchase(['weather'], who), 'Weather options - ClearSky, Fog, Snow. Type .buy weather <option>. Costs 500 Marks.');
-  assert.match(await shop.purchase(['weather', 'storm'], who), /Weather options/, 'storm weather is not for sale');
+  const items = {
+    weather: { price: 3000, cooldownMinutes: 120, options: ['ClearSky', 'Fog', 'Snow'], minMinutes: 15, maxMinutes: 60 },
+    storm30: { price: 5000, cooldownMinutes: 180, stormMinutes: 30, announce: 'A 30 minute growth storm has been used!' },
+    storm60: { price: 8000, cooldownMinutes: 360, stormMinutes: 60, announce: 'A 1 hour growth storm has been used!' },
+  };
+  const shop = new Shop({ send, storm, now: () => t, random: () => 0.5, announce: async (m) => said.push(m), cfg: { items } });
+  const bob = { id: '123-456-789', player: 'Bob' }; const amy = { id: '222-222-222', player: 'Amy' };
+  assert.match(shop.list(), /Weather Token 3000 Marks \(\.buy weather\), 30 Storm Token 5000 Marks \(\.buy storm30\), 60 Storm Token 8000 Marks \(\.buy storm60\)/);
+  for (const k of ['weather', 'weather', 'storm30', 'storm60']) await shop.purchase([k], bob);
+  await shop.purchase(['weather'], amy);
+  assert.equal(marks, 50000 - 3 * 3000 - 5000 - 8000);
+  assert.equal(shop.inventory(bob.id), 'Inventory (4/10): 2 Weather Token, 1 30 Storm Token, 1 60 Storm Token. Use one with .use <item>.');
+
+  assert.equal(await shop.use(['weather'], bob), 'Weather options - ClearSky, Fog, Snow. Type .use weather <option>.');
+  assert.match(await shop.use(['weather', 'storm'], bob), /Weather options/, 'rain and storms are not on offer');
+  assert.equal(await shop.use(['weather', 'Snow'], bob), 'The weather could not be changed. You still have your token.');
   storm.active = true;
-  assert.equal(await shop.purchase(['weather', 'fog'], who), 'The weather cannot be changed during a Growth Storm.');
+  assert.equal(await shop.use(['weather', 'fog'], bob), 'The weather cannot be changed during a Growth Storm.');
+  assert.equal(await shop.use(['storm30'], bob), 'A Growth Storm is already active. Use it when this one has passed.');
   storm.active = false;
-  assert.equal(await shop.purchase(['weather', 'fog'], who), 'Weather set to Fog. 500 Marks spent.');
-  assert.deepEqual([weather, marks, said], ['Fog', 4500, ['Bob paid 500 Marks to change the weather to Fog.']]);
+  assert.equal(shop.count(bob.id, 'weather'), 2);
+  assert.equal(await shop.use(['weather', 'fog'], bob), 'Weather set to Fog for 38 minutes.');
+  assert.deepEqual([weather, said, shop.count(bob.id, 'weather')], ['Fog', ['Bob used a Weather Token: Fog for 38 minutes.'], 1]);
   t += 10 * 60000;
-  assert.equal(await shop.purchase(['weather', 'ClearSky'], who), 'The weather was changed recently. It can be bought again in 20 minutes.');
-  t += 20 * 60000;
-  assert.equal(await shop.purchase(['weather', 'Snow'], who), 'The weather could not be changed. Your Marks were returned.');
-  assert.equal(marks, 4500);
-  assert.equal(await shop.purchase(['weather', 'ClearSky'], who), 'Weather set to ClearSky. 500 Marks spent.');
+  assert.equal(await shop.use(['weather', 'ClearSky'], amy), 'A Weather Token was used recently. One can be used again in 1 hour 50 minutes.', 'the cooldown is for everyone');
+
+  // The weather is held for its time, then left to the game.
+  weather = 'Rain'; await shop.tick();
+  assert.equal(weather, 'Fog', 'put back while the token lasts');
+  t += 30 * 60000; weather = 'Rain'; await shop.tick(); await shop.tick();
+  assert.equal(weather, 'Rain', 'after 38 minutes the game has the weather back');
+
+  assert.equal(await shop.use(['30storm'], bob), 'A 30 minute Growth Storm has begun.');
+  assert.deepEqual(storm.started, [[30, 'Bob (shop token)']]);
+  assert.equal(said[1], 'A 30 minute growth storm has been used!');
+  storm.active = false; t += 60 * 60000;
+  assert.equal(await shop.use(['storm30'], bob), 'You have no 30 Storm Token. Buy one with .buy storm30 (5000 Marks).');
+  await shop.purchase(['storm30'], bob);
+  assert.equal(await shop.use(['storm30'], bob), 'A 30 Storm Token was used recently. One can be used again in 2 hours.');
+  assert.equal(await shop.use(['storm60'], bob), 'A 1 hour Growth Storm has begun.', 'each item has its own cooldown');
+  assert.equal(said[2], 'A 1 hour growth storm has been used!');
+
+  // A storm token ends a held weather.
+  storm.active = false; t += 3 * 3600e3;
+  await shop.use(['weather', 'fog'], bob);
+  assert.ok(shop.state.hold);
+  await shop.use(['storm30'], bob);
+  assert.equal(shop.state.hold, null);
 });
 
 test('inherits go by the creature\'s real growth, not the growth a webhook reports', async () => {
