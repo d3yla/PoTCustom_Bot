@@ -267,7 +267,8 @@ if (sniff) {
       return r.json.id;
     };
     const remove = async (id) => { await discordApi?.api('DELETE', `/channels/${rc.channelId}/messages/${id}`); };
-    const restarts = new RestartCountdown({ post, remove, file: rc.file, log, cfg: rc });
+    const edit = async (id, content) => !!(await discordApi?.api('PATCH', `/channels/${rc.channelId}/messages/${id}`, { content }))?.ok;
+    const restarts = new RestartCountdown({ post, edit, remove, file: rc.file, log, cfg: rc });
     setInterval(() => restarts.tick().catch((e) => log(`restarts: tick failed: ${e.message}`)), rc.tickSec * 1000);
     restarts.tick().catch(() => {});
     log(`Restart countdown: ${rc.timesUtc.join(', ')} UTC, Discord notices ${restarts.marks.filter((m) => m >= 60).map((m) => m / 60).join('/')} minutes${rc.warnSeconds?.length ? ` and ${rc.warnSeconds.length} second marks` : ''} before${rc.keepOld ? ', old notices kept' : ''}`);

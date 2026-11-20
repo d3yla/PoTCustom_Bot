@@ -2,8 +2,9 @@
 // (Game.ini ScheduledRestartTimes) and shows its own countdown in game. This posts the same
 // warning in a Discord channel: one message at each of `warnMinutes` before the restart, and
 // one when it happens. `warnSeconds` adds marks counted in seconds (e.g. every second of the
-// last minute, like the game's RestartNotificationTimestamps). With `keepOld` false each new
-// message replaces the bot's previous one, so the channel only ever holds the latest.
+// last minute, like the game's RestartNotificationTimestamps). Marks under a minute share one
+// message that is edited each time and deleted at the restart, so the channel never fills
+// with them. With `keepOld` false each new minute notice also replaces the previous one.
 // Discord renders <t:...:R> as a live "in 5 minutes" countdown.
 //
 // config.restarts: { enabled, channelId, timesUtc: ['00:00', ...], warnMinutes: [15, 5, 1],
@@ -21,9 +22,10 @@ export function parseTime(s) {
 }
 
 export class RestartCountdown {
-  /** `post(text)` resolves to the new message's id (or null); `remove(id)` deletes one. */
-  constructor({ post, remove = async () => {}, file, cfg = {}, log = () => {}, now = Date.now }) {
-    Object.assign(this, { post, remove, file, log, now });
+  /** `post(text)` resolves to the new message's id (or null); `edit(id, text)` to true if it
+   *  worked; `remove(id)` deletes one. */
+  constructor({ post, edit = async () => false, remove = async () => {}, file, cfg = {}, log = () => {}, now = Date.now }) {
+    Object.assign(this, { post, edit, remove, file, log, now });
     this.cfg = {
       timesUtc: [], warnMinutes: [15, 5, 1], warnSeconds: [], keepOld: false,
       message: 'Server restart {when} (at {time}). Find a safe spot and log out before then to keep your progress.',
@@ -38,8 +40,12 @@ export class RestartCountdown {
     this.busy = false;
     this.lastTick = null;
     this.lastMessage = null;
-    if (file && fs.existsSync(file)) this.lastMessage = JSON.parse(fs.readFileSync(file, 'utf8')).lastMessage ?? null;
+    this.secondsId = null; // the one message that counts down the seconds
+    if (file && fs.existsSync(file)) ({ lastMessage: this.lastMessage = null, secondsId: this.secondsId = null } = JSON.parse(fs.readFileSync(file, 'utf8')));
   }
+
+  #save() { if (this.file) fs.writeFileSync(this.file, JSON.stringify({ lastMessage: this.lastMessage, secondsId: this.secondsId }) + '\n'); }
+  async #drop(id) { await this.remove(id).catch((e) => this.log(`restarts: could not remove an old notice: ${e.message}`)); }
 
   /** The first restart at or after `t`. */
   next(t = this.now()) {
@@ -63,14 +69,27 @@ export class RestartCountdown {
     const text = due === 0 ? this.cfg.nowMessage
       : due < 60 ? fill(this.cfg.secondsMessage, { seconds: due, s: due === 1 ? '' : 's' })
         : fill(this.cfg.message, { when: `<t:${unix}:R>`, time: `<t:${unix}:t>`, minutes: due / 60 });
-    const old = this.lastMessage;
     this.busy = true;
-    let id;
-    try { id = await this.post(text); } finally { this.busy = false; }
-    if (due === 0 || due >= 60) this.log(`restarts: posted the ${due === 0 ? 'restart' : `${due / 60} minute`} notice`);
-    if (!id) return;
-    this.lastMessage = id;
-    if (this.file) fs.writeFileSync(this.file, JSON.stringify({ lastMessage: id }) + '\n');
-    if (old && !this.cfg.keepOld) await this.remove(old).catch((e) => this.log(`restarts: could not remove the old notice: ${e.message}`));
+    try {
+      if (due > 0 && due < 60) {
+        if (this.secondsId && await this.edit(this.secondsId, text)) return;
+        const stale = this.secondsId;
+        const id = await this.post(text);
+        if (!id) return;
+        this.secondsId = id;
+        this.#save();
+        if (stale) await this.#drop(stale);
+        return;
+      }
+      const id = await this.post(text);
+      this.log(`restarts: posted the ${due === 0 ? 'restart' : `${due / 60} minute`} notice`);
+      const old = this.lastMessage;
+      const seconds = due === 0 ? this.secondsId : null;
+      if (id) this.lastMessage = id;
+      if (seconds) this.secondsId = null;
+      this.#save();
+      if (seconds) await this.#drop(seconds);
+      if (id && old && !this.cfg.keepOld) await this.#drop(old);
+    } finally { this.busy = false; }
   }
 }

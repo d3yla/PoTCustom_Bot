@@ -1564,11 +1564,12 @@ test('restart countdown: posts each warning once, replaces the previous notice, 
   assert.equal(posted.length, 4);
 });
 
-test('restart countdown: second marks post one a second, keep old notices, skip marks missed while busy', async () => {
-  let t = 6 * 3600e3 - 62000; const posted = []; const removed = [];
-  let slow = null;
+test('restart countdown: second marks share one edited message that is deleted at the restart; minute notices stay', async () => {
+  let t = 6 * 3600e3 - 62000; const posted = []; const removed = []; const edits = [];
+  let slow = null; let editOk = true;
   const r = new RestartCountdown({
-    post: async (text) => { posted.push(text); if (slow) await slow; return `m${posted.length}`; },
+    post: async (text) => { posted.push(text); return `m${posted.length}`; },
+    edit: async (id, text) => { if (slow) await slow; if (editOk) edits.push([id, text]); return editOk; },
     remove: async (id) => { removed.push(id); },
     now: () => t, cfg: { timesUtc: ['06:00'], warnMinutes: [1], warnSeconds: [59, 58, 57, 3, 2, 1], keepOld: true },
   });
@@ -1576,14 +1577,18 @@ test('restart countdown: second marks post one a second, keep old notices, skip 
   for (let i = 0; i < 5; i++) { t += 1000; await r.tick(); }
   assert.deepEqual(posted.map((x) => x.replace(/<t:\d+:(\w)>/g, '$1')), [
     'Server restart R (at t). Find a safe spot and log out before then to keep your progress.',
-    'Server restart in 59 seconds.', 'Server restart in 58 seconds.', 'Server restart in 57 seconds.']);
-  assert.deepEqual(removed, [], 'old notices are kept');
+    'Server restart in 59 seconds.']);
+  assert.deepEqual(edits, [['m2', 'Server restart in 58 seconds.'], ['m2', 'Server restart in 57 seconds.']]);
   t = 6 * 3600e3 - 3500; await r.tick();
   let done; slow = new Promise((res) => { done = res; });
   t += 1000; const pending = r.tick(); // "3 seconds" is slow to send
-  t += 1000; await r.tick();           // "2 seconds" falls while busy
+  t += 1000; await r.tick();           // "2 seconds" falls while busy and is skipped
   done(); await pending; slow = null;
+  editOk = false;                      // e.g. someone deleted the countdown message
   t += 1000; await r.tick();
+  assert.deepEqual(edits.slice(2), [['m2', 'Server restart in 3 seconds.']]);
+  assert.equal(posted[2], 'Server restart in 1 second.', 'a failed edit falls back to a new message');
   t += 1000; await r.tick();
-  assert.deepEqual(posted.slice(4), ['Server restart in 3 seconds.', 'Server restart in 1 second.', 'The server is restarting now. It should be back in a few minutes.']);
+  assert.equal(posted[3], 'The server is restarting now. It should be back in a few minutes.');
+  assert.deepEqual(removed, ['m2', 'm3'], 'only the seconds messages are deleted');
 });
