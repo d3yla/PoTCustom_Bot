@@ -1503,6 +1503,15 @@ test('shop: weather token holds a weather for a random time; storm tokens start 
   assert.equal(await shop.use(['storm60'], bob), 'A 1 hour Growth Storm has begun.', 'each item has its own cooldown');
   assert.equal(said[2], 'A 1 hour growth storm has been used!');
 
+  // Items with the same cooldownGroup share one cooldown.
+  items.storm30.cooldownGroup = items.storm60.cooldownGroup = 'storm';
+  storm.active = false; t += 6 * 3600e3;
+  await shop.purchase(['storm60'], bob);
+  assert.equal(await shop.use(['storm60'], bob), 'A 1 hour Growth Storm has begun.');
+  storm.active = false; t += 3600e3;
+  assert.equal(await shop.use(['storm30'], bob), 'A storm token was used recently. One can be used again in 2 hours.');
+  delete items.storm30.cooldownGroup; delete items.storm60.cooldownGroup;
+
   // A storm token ends a held weather.
   storm.active = false; t += 3 * 3600e3;
   await shop.use(['weather', 'fog'], bob);

@@ -118,7 +118,7 @@ Spend Marks on tokens. The Marks come from the creature you are playing; the tok
 | Reroll Token | 2,000 Marks | None | Swaps one inherit of your current creature for a new random one |
 | Weather Token | 3,000 Marks | 2 hours | Sets the weather you choose for a random time, up to 1 hour. Rain and storms cannot be chosen |
 | 30 Storm Token | 5,000 Marks | 3 hours | Starts a 30 minute Growth Storm |
-| 60 Storm Token | 8,000 Marks | 6 hours | Starts a 1 hour Growth Storm |
+| 60 Storm Token | 8,000 Marks | 3 hours | Starts a 1 hour Growth Storm |
 
 - `.buy reroll`, `.buy weather`, `.buy storm30` or `.buy storm60` buys one token.
 - `.use reroll` lists your inherits with numbers, for example `[1] +1 Bleed Heal [2] +2 Stamina Recovery`. `.use reroll 2` swaps number 2. `.buy reroll 2` buys a token and uses it in one go.
@@ -126,7 +126,7 @@ Spend Marks on tokens. The Marks come from the creature you are playing; the tok
 - `.use storm30` or `.use storm60` starts the storm.
 - `.inv` shows your inventory. It holds 10 tokens in total, of any mix.
 - A re-roll always gives a different inherit from the ones your creature already has. Its strength (+1, +2 or +3) is rolled fresh, so it can come out weaker or stronger.
-- Cooldowns are shared by the whole server and start when a token is used. You can still buy and store tokens during a cooldown.
+- Cooldowns are shared by the whole server and start when a token is used. The two storm tokens share one cooldown: after either is used, neither can be used for 3 hours. You can still buy and store tokens during a cooldown.
 - A token is only used up if it worked.
 
 ## Chat commands

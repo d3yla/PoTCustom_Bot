@@ -16,7 +16,7 @@
 //   reroll:  { price }                  swap one inherit of the current creature for a new random one
 //   weather: { price, cooldownMinutes, options, minMinutes, maxMinutes }
 //                                       force a weather type for a random time, then let it go
-//   any other key with `stormMinutes`: { price, cooldownMinutes, stormMinutes, label, announce }
+//   any other key with `stormMinutes`: { price, cooldownMinutes, cooldownGroup, stormMinutes, label, announce }
 //                                       start a Growth Storm of that length
 //
 // Weather tokens cannot be used during a Growth Storm, and `options` should not include the
@@ -127,15 +127,16 @@ export class Shop {
   // Uses one token the player holds. The token is taken only if the effect happened.
   async #use(key, choice, id, player) {
     const it = this.cfg.items[key];
-    const wait = Math.ceil(((this.state.cooldowns[key] ?? -Infinity) + (it.cooldownMinutes ?? 0) * 60000 - this.now()) / 60000);
-    if (wait > 0) return { ok: false, text: `A ${this.label(key)} was used recently. One can be used again in ${span(wait)}.` };
+    const group = it.cooldownGroup ?? key; // items with the same cooldownGroup share one cooldown
+    const wait = Math.ceil(((this.state.cooldowns[group] ?? -Infinity) + (it.cooldownMinutes ?? 0) * 60000 - this.now()) / 60000);
+    if (wait > 0) return { ok: false, text: `${it.cooldownGroup ? `A ${it.cooldownGroup} token` : `A ${this.label(key)}`} was used recently. One can be used again in ${span(wait)}.` };
     let res;
     try {
       res = key === 'reroll' ? await this.#reroll(choice, id) : key === 'weather' ? await this.#weather(it, choice, player) : await this.#storm(it, player);
     } catch (e) { this.log(`shop: ${key} failed for ${player}: ${e.message}`); res = { ok: false, text: 'That did not work. You still have your token.' }; }
     if (!res.ok) return res;
     this.#add(id, player, key, -1);
-    if (it.cooldownMinutes > 0) { this.state.cooldowns[key] = this.now(); this.save(); }
+    if (it.cooldownMinutes > 0) { this.state.cooldowns[group] = this.now(); this.save(); }
     this.log(`shop: ${player} (${id}) used a ${this.label(key)}: ${res.log} (${this.count(id, key)} left)`);
     return res;
   }

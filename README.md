@@ -190,14 +190,14 @@ While a nested creature is within `rangeMeters` of the parent it hatched from, t
 
 - `.shop` lists the items. `.buy <item>` buys one token. `.buy <item> <choice>` buys one and uses it at once.
 - `.use <item> [choice]` uses a token; `.inv` shows the inventory.
-- `cooldownMinutes` is server-wide per item, starts when a token is used, and survives a bot restart. A token is only taken once its effect has happened.
+- `cooldownMinutes` is server-wide per item (items with the same `cooldownGroup` share one), starts when a token is used, and survives a bot restart. A token is only taken once its effect has happened.
 
 ```json
 "shop": { "enabled": true, "maxItems": 10, "items": {
   "reroll":  { "price": 2000 },
   "weather": { "price": 3000, "cooldownMinutes": 120, "minMinutes": 15, "maxMinutes": 60, "options": ["ClearSky", "Cloudy", "Overcast", "Fog", "Snow"] },
-  "storm30": { "price": 5000, "cooldownMinutes": 180, "stormMinutes": 30, "announce": "A 30 minute growth storm has been used!" },
-  "storm60": { "price": 8000, "cooldownMinutes": 360, "stormMinutes": 60, "announce": "A 1 hour growth storm has been used!" } } }
+  "storm30": { "price": 5000, "cooldownMinutes": 180, "cooldownGroup": "storm", "stormMinutes": 30, "announce": "A 30 minute growth storm has been used!" },
+  "storm60": { "price": 8000, "cooldownMinutes": 180, "cooldownGroup": "storm", "stormMinutes": 60, "announce": "A 1 hour growth storm has been used!" } } }
 ```
 
 - `reroll`: swaps one tiered inherit of the current creature (chosen by its number in `.inherit` order) for a random stat the creature does not hold, at a newly rolled tier. Needs `bonuses` enabled.
