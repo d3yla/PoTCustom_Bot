@@ -172,7 +172,7 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 "restarts": { "enabled": true, "channelId": "<Discord channel id>", "timesUtc": ["00:00", "06:00", "12:00", "18:00"], "warnMinutes": [15, 5, 1] }
 ```
 
-`timesUtc` must match the game's restart times. Notices use Discord's live timestamps, so each reads "in 5 minutes" and shows the time in the reader's own time zone. Each new notice deletes the bot's previous one (set `keepOld` to true to keep them). `message` and `nowMessage` change the wording (`{when}`, `{time}`, `{minutes}`). The bot needs View Channel and Send Messages in that channel. A bot that starts between two warnings does not post the ones it missed.
+`timesUtc` must match the game's restart times. Notices use Discord's live timestamps, so each reads "in 5 minutes" and shows the time in the reader's own time zone. Each new notice deletes the bot's previous one (set `keepOld` to true to keep them). `warnSeconds` adds marks counted in seconds, for example every second of the last minute; set `tickSec` to 1 with those. Discord allows about one message a second per channel, so a mark that cannot be posted in time is skipped, not sent late. `message` and `nowMessage` change the wording (`{when}`, `{time}`, `{minutes}`). The bot needs View Channel and Send Messages in that channel. A bot that starts between two warnings does not post the ones it missed.
 
 ## Family growth boost
 

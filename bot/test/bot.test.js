@@ -1563,3 +1563,27 @@ test('restart countdown: posts each warning once, replaces the previous notice, 
   await late.tick(); t += 10000; await late.tick();
   assert.equal(posted.length, 4);
 });
+
+test('restart countdown: second marks post one a second, keep old notices, skip marks missed while busy', async () => {
+  let t = 6 * 3600e3 - 62000; const posted = []; const removed = [];
+  let slow = null;
+  const r = new RestartCountdown({
+    post: async (text) => { posted.push(text); if (slow) await slow; return `m${posted.length}`; },
+    remove: async (id) => { removed.push(id); },
+    now: () => t, cfg: { timesUtc: ['06:00'], warnMinutes: [1], warnSeconds: [59, 58, 57, 3, 2, 1], keepOld: true },
+  });
+  await r.tick();
+  for (let i = 0; i < 5; i++) { t += 1000; await r.tick(); }
+  assert.deepEqual(posted.map((x) => x.replace(/<t:\d+:(\w)>/g, '$1')), [
+    'Server restart R (at t). Find a safe spot and log out before then to keep your progress.',
+    'Server restart in 59 seconds.', 'Server restart in 58 seconds.', 'Server restart in 57 seconds.']);
+  assert.deepEqual(removed, [], 'old notices are kept');
+  t = 6 * 3600e3 - 3500; await r.tick();
+  let done; slow = new Promise((res) => { done = res; });
+  t += 1000; const pending = r.tick(); // "3 seconds" is slow to send
+  t += 1000; await r.tick();           // "2 seconds" falls while busy
+  done(); await pending; slow = null;
+  t += 1000; await r.tick();
+  t += 1000; await r.tick();
+  assert.deepEqual(posted.slice(4), ['Server restart in 3 seconds.', 'Server restart in 1 second.', 'The server is restarting now. It should be back in a few minutes.']);
+});
