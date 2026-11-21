@@ -28,7 +28,11 @@ export class RestartCountdown {
     Object.assign(this, { post, edit, remove, file, log, now });
     this.cfg = {
       timesUtc: [], warnMinutes: [15, 5, 1], warnSeconds: [], keepOld: false,
-      message: 'Server restart {when} (at {time}). Find a safe spot and log out before then to keep your progress.',
+      // {when} is a live Discord countdown: fine for a notice that gets replaced, but every kept
+      // notice would tick down together and read the same. So with keepOld the default is fixed text.
+      message: cfg.keepOld
+        ? 'Server restart in {minutes} minute{s} (at {time}). Find a safe spot and log out before then to keep your progress.'
+        : 'Server restart {when} (at {time}). Find a safe spot and log out before then to keep your progress.',
       secondsMessage: 'Server restart in {seconds} second{s}.',
       nowMessage: 'The server is restarting now. It should be back in a few minutes.',
       ...cfg,
@@ -68,7 +72,7 @@ export class RestartCountdown {
     const unix = Math.round(restart / 1000);
     const text = due === 0 ? this.cfg.nowMessage
       : due < 60 ? fill(this.cfg.secondsMessage, { seconds: due, s: due === 1 ? '' : 's' })
-        : fill(this.cfg.message, { when: `<t:${unix}:R>`, time: `<t:${unix}:t>`, minutes: due / 60 });
+        : fill(this.cfg.message, { when: `<t:${unix}:R>`, time: `<t:${unix}:t>`, minutes: due / 60, s: due === 60 ? '' : 's' });
     this.busy = true;
     try {
       if (due > 0 && due < 60) {

@@ -1634,7 +1634,7 @@ test('restart countdown: second marks share one edited message that is deleted a
   await r.tick();
   for (let i = 0; i < 5; i++) { t += 1000; await r.tick(); }
   assert.deepEqual(posted.map((x) => x.replace(/<t:\d+:(\w)>/g, '$1')), [
-    'Server restart R (at t). Find a safe spot and log out before then to keep your progress.',
+    'Server restart in 1 minute (at t). Find a safe spot and log out before then to keep your progress.',
     'Server restart in 59 seconds.']);
   assert.deepEqual(edits, [['m2', 'Server restart in 58 seconds.'], ['m2', 'Server restart in 57 seconds.']]);
   t = 6 * 3600e3 - 3500; await r.tick();
