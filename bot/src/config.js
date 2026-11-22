@@ -37,6 +37,7 @@ export function loadConfig(file = process.env.POT_BOT_CONFIG || path.join(root, 
   cfg.shop = { enabled: false, command: 'shop', buyCommand: 'buy', useCommand: 'use', inventoryCommand: 'inv', file: 'inventory.json', items: {}, ...cfg.shop, prefix: cfg.prefix };
   cfg.shop.file = path.resolve(root, cfg.shop.file);
   cfg.family = { enabled: false, tickSec: 60, ...cfg.family };
+  cfg.playtime = { enabled: false, tickSec: 60, ...cfg.playtime };
   cfg.restarts = { enabled: false, tickSec: 10, timesUtc: [], file: 'restarts.json', ...cfg.restarts };
   cfg.restarts.file = path.resolve(root, cfg.restarts.file);
   cfg.storm = { enabled: false, command: 'storm', payoutMinutes: 10, payoutGrowth: 0, weather: ['rain', 'storm'], natural: true, tickSec: 60, roles: [], ...cfg.storm };

@@ -1650,3 +1650,28 @@ test('restart countdown: second marks share one edited message that is deleted a
   assert.equal(posted[3], 'The server is restarting now. It should be back in a few minutes.');
   assert.deepEqual(removed, ['m2', 'm3'], 'only the seconds messages are deleted');
 });
+
+// ---- playtime marks ------------------------------------------------------------------
+import { PlaytimeMarks } from '../src/playtime.js';
+
+test('playtime marks: 10 marks per spawned-in minute, part minutes carry, nothing in the menu or after a long gap', async () => {
+  let t = 0; const sent = []; let online = ['111-111-111'];
+  const send = async (cmd) => {
+    if (cmd === 'playerinfoall') return online.map((id) => `Name: P${id[0]} / AGID: ${id} / Dinosaur: Rex / Role: None / Marks: 0 / Growth: 0.5 / Location: (X=1 Y=1 Z=1)`).join('\n') + '\nName: Menu / AGID: 333-333-333 / Dinosaur: - / Role: None / Marks: 0 / Growth: 0 / Location: (-)';
+    sent.push(cmd); return '';
+  };
+  const logs = [];
+  const p = new PlaytimeMarks({ send, now: () => t, log: (m) => logs.push(m), cfg: { marksPerMinute: 10, reportMinutes: 5 } });
+  await p.tick();
+  assert.deepEqual(sent, [], 'the first tick only starts the clock');
+  t += 59990; await p.tick(); // a timer that fires slightly early
+  assert.deepEqual(sent, ['addmarks 111-111-111 10']);
+  t += 30000; await p.tick();
+  assert.equal(sent.length, 1, 'half a minute pays nothing yet');
+  online.push('222-222-222');
+  t += 30000; await p.tick();
+  assert.deepEqual(sent.slice(1), ['addmarks 111-111-111 10'], 'the two halves make a minute; the newcomer has half a minute');
+  t += 10 * 60000; await p.tick();
+  assert.deepEqual(sent.slice(2), ['addmarks 111-111-111 30', 'addmarks 222-222-222 30'], 'a long gap is paid as 3 minutes at most');
+  assert.deepEqual(logs, ['playtime: paid 80 marks to 2 players in the last 5 minutes']);
+});

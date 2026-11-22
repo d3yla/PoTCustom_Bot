@@ -90,6 +90,10 @@ Members with the **Fossil Fam** role in our Discord, whose account is linked, al
 - **5,000 Marks once every 24 hours** for each creature you already own, paid when you spawn in as that creature. A creature you create during those 24 hours gets its first payout in the next 24-hour period.
 - Fossil Fam stays your in-game role even if you earn Master Survivalist. You still receive the Master Survivalist reward.
 
+## Playtime Marks
+
+You earn **10 Marks for every minute** you are spawned in. They go to the creature you are playing, with no message.
+
 ## Daily login streak
 
 Play every day and earn Marks. Your account must be linked to Discord.

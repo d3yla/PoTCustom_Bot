@@ -164,6 +164,14 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.
 
+## Playtime Marks
+
+`bot/src/playtime.js`. Off unless `playtime.enabled` is true. Every spawned-in player gets `marksPerMinute` Marks (default 10) for each minute spawned in, on the creature being played, with no chat message. Payouts are not logged individually; a total is logged every `reportMinutes` (default 60).
+
+```json
+"playtime": { "enabled": true, "marksPerMinute": 10 }
+```
+
 ## Restart countdown in Discord
 
 `bot/src/restarts.js`. Off unless `restarts.enabled` is true. The game server restarts itself at the times in its Game.ini (`ScheduledRestartTimes`, UTC) and shows its own countdown in game; the bot does not restart anything. It posts a notice in a Discord channel before each restart and one when it happens.

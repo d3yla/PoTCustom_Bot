@@ -21,6 +21,7 @@ import { Streaks } from './streak.js';
 import { Shop } from './shop.js';
 import { FamilyBoost } from './family.js';
 import { RestartCountdown } from './restarts.js';
+import { PlaytimeMarks } from './playtime.js';
 import { playersIn } from './buffs.js';
 
 const cfg = loadConfig();
@@ -255,6 +256,14 @@ if (sniff) {
   if (family) {
     setInterval(() => { if (rcon.connected) family.tick().catch((e) => log(`family: tick failed: ${e.message}`)); }, fc.tickSec * 1000);
     log(`Family boost: baby +${family.cfg.babyBoost * 100}%, parent +${family.cfg.parentBoost * 100}% growth within ${family.cfg.rangeMeters} m`);
+  }
+
+  // ---- playtime marks (see playtime.js) ----------------------------------------------
+  const pc = cfg.playtime;
+  if (pc.enabled !== false) {
+    const playtime = new PlaytimeMarks({ send, log, cfg: pc });
+    setInterval(() => { if (rcon.connected) playtime.tick().catch((e) => log(`playtime: tick failed: ${e.message}`)); }, pc.tickSec * 1000);
+    log(`Playtime marks: ${playtime.cfg.marksPerMinute} marks per minute spawned in`);
   }
 
   // ---- restart countdown in Discord (see restarts.js) --------------------------------
