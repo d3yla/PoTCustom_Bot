@@ -185,9 +185,17 @@ export class Linking {
       const left = this.cfg.graceMinutes * 60 - (t - s.since) / 1000;
       if (!s.warned.has('join')) {
         s.warned.add('join');
+        if (this.cfg.mode !== 'enforce') {
+          // Nobody is kicked in warn mode, so this is an invitation, said once, with no countdown.
+          await this.tell(p.name, this.cfg.inviteMessage ?? `Welcome! Link your AlderonID to Discord to unlock the shop and login streak rewards. Type .${this.cfg.command} in ${this.cfg.where} for your code.`).catch(() => {});
+          this.log(`link: ${p.name} (${p.id}) is not linked (not kicked, warn-only mode)`);
+          s.warned.add('kick');
+          continue;
+        }
         await this.tell(p.name, `You must link your AlderonID to Discord to play here. Type .${this.cfg.command} in ${this.cfg.where} for your code. You have ${this.cfg.graceMinutes} minutes.`).catch(() => {});
         this.log(`link: ${p.name} (${p.id}) is not linked, ${this.cfg.graceMinutes} minute timer started`);
       }
+      if (this.cfg.mode !== 'enforce') continue;
       for (const at of this.cfg.warnAtSeconds) {
         if (left <= at && left > 0 && !s.warned.has(at)) {
           s.warned.add(at);
