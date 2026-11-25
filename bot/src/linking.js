@@ -13,7 +13,7 @@
 //
 // mode: 'off' (nothing), 'warn' (messages and log lines, no kicks), 'enforce' (kicks).
 // With `trialHours` set, enforce mode first lets an unlinked player spend that many hours
-// connected to the server (added up over all their visits, kept in the state file); only
+// spawned in on the server (added up over all their visits, kept in the state file); only
 // when it is used up do the grace timer and the kick apply.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -24,8 +24,8 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 export function connectedIn(reply) {
   const out = [];
   for (const line of String(reply ?? '').split(/\r?\n/)) {
-    const m = /Name: (.*?) \/ AGID: (\d{3}-\d{3}-\d{3}) \/ Dinosaur: .*? \/ Role: (.*?) \//.exec(line);
-    if (m) out.push({ name: m[1], id: m[2], role: m[3].trim() });
+    const m = /Name: (.*?) \/ AGID: (\d{3}-\d{3}-\d{3}) \/ Dinosaur: (.*?) \/ Role: (.*?) \//.exec(line);
+    if (m) out.push({ name: m[1], id: m[2], role: m[4].trim(), spawned: m[3].trim() !== '-' });
   }
   return out;
 }
@@ -194,8 +194,9 @@ export class Linking {
         const tr = this.state.trial[p.id] ??= { name: p.name, first: t, seconds: 0 };
         if (tr.seconds < limit) {
           tr.name = p.name;
-          tr.seconds += Math.min(Math.max(0, (t - (s.last ?? t)) / 1000), 120);
-          s.last = t;
+          // Only time spawned in counts: not the character menu, and not time offline.
+          if (p.spawned && s.last != null) tr.seconds += Math.min(Math.max(0, (t - s.last) / 1000), 120);
+          s.last = p.spawned ? t : null;
           trialDirty = true;
           if (!s.warned.has('trial')) {
             s.warned.add('trial');
