@@ -164,6 +164,14 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.
 
+## Account linking: modes and free trial
+
+`bot/src/linking.js`. `linking.mode` is `off`, `warn` (unlinked players get one invitation, nobody is kicked) or `enforce` (an unlinked player is kicked `graceMinutes` after joining). With `linking.trialHours` set, enforce mode first gives each unlinked player that many hours connected to the server, added up over all visits and kept in `links.json`; they are told how much is left once per visit. When it is used up they get the `graceMinutes` timer on every join and are kicked if still unlinked.
+
+```json
+"linking": { "mode": "enforce", "trialHours": 72, "graceMinutes": 10 }
+```
+
 ## Playtime Marks
 
 `bot/src/playtime.js`. Off unless `playtime.enabled` is true. Every spawned-in player gets `marksPerMinute` Marks (default 10) for each minute spawned in, on the creature being played, with no chat message. Payouts are not logged individually; a total is logged every `reportMinutes` (default 60).

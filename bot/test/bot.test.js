@@ -839,6 +839,30 @@ test('linking: unlinked player is warned, then kicked after 5 minutes; timer res
   assert.equal(w.kicks().length, 2);
 });
 
+test('linking: free trial lets an unlinked player play for trialHours in total, then the timer and kick apply', async () => {
+  const w = linkWorld({ trialHours: 1, graceMinutes: 5 });
+  w.online = [BOBP];
+  await w.link.sweep();
+  assert.match(w.told[0][1], /^Welcome! Your free trial has 60 minutes of playtime left\. Link your AlderonID/);
+  await w.wait(30 * 60);
+  assert.equal(w.told.length, 1, 'no nagging during the trial');
+  w.online = []; await w.wait(3600); // away for an hour: not counted
+  w.online = [BOBP]; await w.link.sweep();
+  assert.match(w.told[1][1], /free trial has 30 minutes of playtime left/);
+  await w.wait(29 * 60);
+  assert.equal(w.kicks().length, 0);
+  await w.wait(120);
+  assert.match(w.told.at(-1)[1], /^Your free trial is over\. Link your AlderonID to Discord to keep playing\. Type \.link .* You have 5 minutes\.$/);
+  await w.wait(5 * 60);
+  assert.equal(w.kicks().length, 1, 'kicked 5 minutes after the trial ran out');
+  w.online = []; await w.link.sweep(); w.online = [BOBP];
+  await w.link.sweep();
+  assert.match(w.told.at(-1)[1], /^Your free trial is over/, 'coming back: straight to the 5 minute timer');
+  await w.wait(5 * 60);
+  assert.equal(w.kicks().length, 2);
+  assert.ok(w.link.state.trial[BOBP.id].seconds >= 3600);
+});
+
 test('linking: code from game + /link in Discord links the account and stops the kicks', async () => {
   const w = linkWorld();
   w.online = [BOBP];

@@ -12,6 +12,9 @@
 // Players with an exempt role, and the bot's admins, are never kicked.
 //
 // mode: 'off' (nothing), 'warn' (messages and log lines, no kicks), 'enforce' (kicks).
+// With `trialHours` set, enforce mode first lets an unlinked player spend that many hours
+// connected to the server (added up over all their visits, kept in the state file); only
+// when it is used up do the grace timer and the kick apply.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
@@ -38,9 +41,11 @@ export class Linking {
     this.roleChecked = new Map(); // alderonId -> when their Discord roles were last compared
     this.cfg = {
       mode: 'off', graceMinutes: 5, codeMinutes: 10, kickReason: 'Must link AlderonID to play on Carnage server.',
-      exemptRoles: [], admins: [], warnAtSeconds: [60], command: 'link', where: 'chat', roleSync: [], replaceable: ['None', ''], roleSyncSec: 300, ...cfg,
+      exemptRoles: [], admins: [], warnAtSeconds: [60], trialHours: 0, command: 'link', where: 'chat', roleSync: [], replaceable: ['None', ''], roleSyncSec: 300, ...cfg,
     };
-    this.state = { links: {}, codes: {} }; // links: alderonId -> { discordId, discordName, name, at }
+    // links: alderonId -> { discordId, discordName, name, at }; trial: alderonId -> { name, first, seconds }
+    this.state = { links: {}, codes: {}, trial: {} };
+    this.trialSaved = 0;
     this.seen = new Map(); // alderonId -> { since, warned: Set, checked } for players online now
     this.load();
   }
@@ -162,6 +167,7 @@ export class Linking {
     if (!this.active) return;
     for (const id of this.seen.keys()) if (!online.some((p) => p.id === id)) this.seen.delete(id); // left: timer resets
 
+    let trialDirty = false;
     for (const p of online) {
       if (this.exempt(p)) continue;
       let s = this.seen.get(p.id);
@@ -182,6 +188,28 @@ export class Linking {
         if (this.linked(p.id)) continue;
       }
 
+      // Free trial: time connected while unlinked is counted; nothing else happens until it runs out.
+      const limit = this.cfg.mode === 'enforce' ? this.cfg.trialHours * 3600 : 0;
+      if (limit > 0) {
+        const tr = this.state.trial[p.id] ??= { name: p.name, first: t, seconds: 0 };
+        if (tr.seconds < limit) {
+          tr.name = p.name;
+          tr.seconds += Math.min(Math.max(0, (t - (s.last ?? t)) / 1000), 120);
+          s.last = t;
+          trialDirty = true;
+          if (!s.warned.has('trial')) {
+            s.warned.add('trial');
+            const mins = Math.max(1, Math.ceil((limit - tr.seconds) / 60));
+            const leftText = mins >= 120 ? `${Math.floor(mins / 60)} hours` : `${mins} minute${mins === 1 ? '' : 's'}`;
+            await this.tell(p.name, `Welcome! Your free trial has ${leftText} of playtime left. Link your AlderonID to Discord to keep playing after that and to unlock the shop and login streak rewards: type .${this.cfg.command} in ${this.cfg.where}.`).catch(() => {});
+            this.log(`link: ${p.name} (${p.id}) is not linked, free trial has ${leftText} left`);
+          }
+          s.since = t; // the grace timer starts when the trial ends
+          continue;
+        }
+      }
+      const trialOver = limit > 0;
+
       const left = this.cfg.graceMinutes * 60 - (t - s.since) / 1000;
       if (!s.warned.has('join')) {
         s.warned.add('join');
@@ -192,8 +220,8 @@ export class Linking {
           s.warned.add('kick');
           continue;
         }
-        await this.tell(p.name, `You must link your AlderonID to Discord to play here. Type .${this.cfg.command} in ${this.cfg.where} for your code. You have ${this.cfg.graceMinutes} minutes.`).catch(() => {});
-        this.log(`link: ${p.name} (${p.id}) is not linked, ${this.cfg.graceMinutes} minute timer started`);
+        await this.tell(p.name, `${trialOver ? 'Your free trial is over. Link your AlderonID to Discord to keep playing.' : 'You must link your AlderonID to Discord to play here.'} Type .${this.cfg.command} in ${this.cfg.where} for your code. You have ${this.cfg.graceMinutes} minutes.`).catch(() => {});
+        this.log(`link: ${p.name} (${p.id}) is not linked${trialOver ? ', free trial used up' : ''}, ${this.cfg.graceMinutes} minute timer started`);
       }
       if (this.cfg.mode !== 'enforce') continue;
       for (const at of this.cfg.warnAtSeconds) {
@@ -212,5 +240,6 @@ export class Linking {
       this.log(`link: kicked ${p.name} (${p.id}), not linked after ${this.cfg.graceMinutes} minutes. Server said: ${reply.trim() || '(nothing)'}`);
       this.seen.delete(p.id);
     }
+    if (trialDirty && t - this.trialSaved >= 60000) { this.trialSaved = t; this.save(); }
   }
 }
