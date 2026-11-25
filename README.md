@@ -169,7 +169,7 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 `bot/src/linking.js`. `linking.mode` is `off`, `warn` (unlinked players get one invitation, nobody is kicked) or `enforce` (an unlinked player is kicked `graceMinutes` after joining). With `linking.trialHours` set, enforce mode first gives each unlinked player that many hours spawned in (time in the character menu or offline does not count), added up over all visits and kept in `links.json`; they are told how much is left once per visit. When it is used up they get the `graceMinutes` timer on every join and are kicked if still unlinked.
 
 ```json
-"linking": { "mode": "enforce", "trialHours": 72, "graceMinutes": 10 }
+"linking": { "mode": "enforce", "trialHours": 168, "graceMinutes": 10 }
 ```
 
 ## Playtime Marks
