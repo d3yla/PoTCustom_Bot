@@ -12,3 +12,4 @@ streaks.json.tmp
 inventory.json
 inventory.json.tmp
 restarts.json
+*.json.bak*
