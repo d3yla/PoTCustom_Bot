@@ -13,3 +13,4 @@ inventory.json
 inventory.json.tmp
 restarts.json
 *.json.bak*
+status.json

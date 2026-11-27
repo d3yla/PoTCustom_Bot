@@ -230,3 +230,13 @@ While a nested creature is within `rangeMeters` of the parent it hatched from, t
 ```
 
 Once a day (days start at `resetHourUtc`), a linked player who has been spawned in for `minMinutes` is paid the Marks for their streak day; the last `rewards` entry repeats from then on. Missing up to `graceDays` days in a row keeps the streak, more resets it to day 1. Each milestone pays once per player, ever. `.streak` shows a player where they stand.
+
+## Live server report in Discord
+
+`status.js` keeps one message in a Discord channel up to date (edited every `tickSec`, default 60 s) with who is on the game server: player count, each player's name, species and growth, the weather, an active Growth Storm and the next scheduled restart. AlderonIDs and locations are never shown. While the game server cannot be reached it reads "offline or restarting".
+
+```json
+"status": { "enabled": true, "channelId": "<channel id>", "tickSec": 60, "title": "Server status", "showNames": true, "showSpecies": true, "showGrowth": true }
+```
+
+The bot needs View Channel and Send Messages in that channel. Use a channel only the bot can post in, so the report stays the last message.

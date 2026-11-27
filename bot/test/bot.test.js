@@ -1702,3 +1702,23 @@ test('playtime marks: 10 marks per spawned-in minute, part minutes carry, nothin
   assert.deepEqual(sent.slice(2), ['addmarks 111-111-111 30', 'addmarks 222-222-222 30'], 'a long gap is paid as 3 minutes at most');
   assert.deepEqual(logs, ['playtime: paid 80 marks to 2 players in the last 5 minutes']);
 });
+
+import { LiveStatus } from '../src/status.js';
+
+test('live status: one message, edited each tick; no ids or locations shown', async () => {
+  const posts = [], edits = [];
+  let data = { players: 'Total Players: 2. \nName: Rex_One / AGID: 111-111-111 / Dinosaur: Allosaurus / Role: - / Marks: 5 / Growth: 0.42 / Location: (X=1 Y=2 Z=3)\nName: New / AGID: 222-222-222 / Dinosaur: - / Role: - / Marks: 0 / Growth: 0 / Location: (-)', server: '(serverinfo): Server Name: S / UUID: 1 / TimeOfDay: 1 / Weather: Fog' };
+  const s = new LiveStatus({ post: async (t) => { posts.push(t); return 'm1'; }, edit: async (id, t) => { edits.push([id, t]); return true; }, info: async () => data, extra: () => ['Next restart: soon'], now: () => 1e12 });
+  await s.tick();
+  assert.equal(posts.length, 1);
+  assert.match(posts[0], /Online: \*\*2\*\* players/);
+  assert.match(posts[0], /• RexOne: Allosaurus \(42% grown\)/);
+  assert.match(posts[0], /• New \(choosing a creature\)/);
+  assert.match(posts[0], /Weather: Fog\nNext restart: soon/);
+  assert.doesNotMatch(posts[0], /111-111-111|X=1/);
+  data = null;
+  await s.tick();
+  assert.equal(posts.length, 1);
+  assert.equal(edits[0][0], 'm1');
+  assert.match(edits[0][1], /offline or restarting/);
+});

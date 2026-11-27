@@ -20,7 +20,8 @@ import { GrowthStorm } from './storm.js';
 import { Streaks } from './streak.js';
 import { Shop } from './shop.js';
 import { FamilyBoost } from './family.js';
-import { RestartCountdown } from './restarts.js';
+import { RestartCountdown, parseTime } from './restarts.js';
+import { LiveStatus } from './status.js';
 import { PlaytimeMarks } from './playtime.js';
 import { playersIn } from './buffs.js';
 
@@ -288,6 +289,31 @@ if (sniff) {
     setInterval(() => restarts.tick().catch((e) => log(`restarts: tick failed: ${e.message}`)), rc.tickSec * 1000);
     restarts.tick().catch(() => {});
     log(`Restart countdown: ${rc.timesUtc.join(', ')} UTC, Discord notices ${restarts.marks.filter((m) => m >= 60).map((m) => m / 60).join('/')} minutes${rc.warnSeconds?.length ? ` and ${rc.warnSeconds.length} second marks` : ''} before${rc.keepOld ? ', old notices kept' : ''}`);
+  }
+
+  // ---- live player report in Discord (see status.js) ---------------------------------
+  const lc2 = cfg.status;
+  if (lc2.enabled !== false && lc2.channelId) {
+    const nextRestart = () => {
+      if (!cfg.restarts.timesUtc?.length) return [];
+      const t = Date.now(), day = Math.floor(t / 86400e3) * 86400e3;
+      const all = [day, day + 86400e3].flatMap((d) => cfg.restarts.timesUtc.map((x) => d + parseTime(x))).filter((x) => x > t).sort((a, b) => a - b);
+      return all.length ? [`Next restart: <t:${Math.round(all[0] / 1000)}:R>`] : [];
+    };
+    const status = new LiveStatus({
+      file: lc2.file, log, cfg: lc2,
+      post: async (content) => {
+        if (!discordApi) return null;
+        const r = await discordApi.api('POST', `/channels/${lc2.channelId}/messages`, { content, allowed_mentions: { parse: [] } });
+        if (!r.ok) { log(`status: COULD NOT post in channel ${lc2.channelId} (${r.status} ${r.json?.message ?? ''}). The bot needs View Channel and Send Messages there.`); return null; }
+        return r.json?.id ?? null;
+      },
+      edit: async (id, content) => !!(await discordApi?.api('PATCH', `/channels/${lc2.channelId}/messages/${id}`, { content, allowed_mentions: { parse: [] } }))?.ok,
+      info: async () => (rcon.connected ? { players: await send('playerinfoall'), server: await send('serverinfo') } : null),
+      extra: () => [...(storm?.active ? ['⛈️ Growth Storm active'] : []), ...nextRestart()],
+    });
+    setInterval(() => { if (discordApi) status.tick().catch((e) => log(`status: tick failed: ${e.message}`)); }, lc2.tickSec * 1000);
+    log(`Live status: report in Discord channel ${lc2.channelId}, updated every ${lc2.tickSec}s`);
   }
 
   // ---- marks shop (see shop.js) -------------------------------------------------------
