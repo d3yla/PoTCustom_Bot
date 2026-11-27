@@ -48,13 +48,28 @@ export class DiscordBot extends EventEmitter {
       try { msg = JSON.parse(ev.data); } catch { return; }
       if (msg.s != null) this.seq = msg.s;
       if (msg.op === 10) { // hello: start heartbeats, then identify
-        beat = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ op: 1, d: this.seq })), msg.d.heartbeat_interval);
+        // Discord answers every heartbeat (op 11). If one goes unanswered the connection is dead
+        // even though the socket still looks open, and no slash commands would arrive: reconnect.
+        let acked = true;
+        ws.acked = () => { acked = true; };
+        beat = setInterval(() => {
+          if (ws.readyState !== 1) return;
+          if (!acked) { this.log('discord: gateway stopped answering heartbeats'); return ws.close(); }
+          acked = false;
+          ws.send(JSON.stringify({ op: 1, d: this.seq }));
+        }, msg.d.heartbeat_interval);
         ws.send(JSON.stringify({ op: 2, d: { token: this.token, intents: 0, properties: { os: 'linux', browser: 'pot-bot', device: 'pot-bot' } } }));
       } else if (msg.op === 1) ws.send(JSON.stringify({ op: 1, d: this.seq }));
-      else if (msg.op === 7 || msg.op === 9) ws.close();
+      else if (msg.op === 11) ws.acked?.();
+      else if (msg.op === 7 || msg.op === 9) { this.log(`discord: gateway asked for a reconnect (op ${msg.op})`); ws.close(); }
+      else if (msg.op === 0 && msg.t === 'READY') this.log('discord: gateway connected, listening for slash commands');
       else if (msg.op === 0 && msg.t === 'INTERACTION_CREATE') this.emit('interaction', msg.d);
     });
-    ws.addEventListener('close', () => { clearInterval(beat); this.#retry('gateway connection closed'); });
+    // A socket that will not finish closing must not block the reconnect.
+    const gone = () => { if (this.ws !== ws) return; this.ws = null; clearInterval(beat); this.#retry('gateway connection closed'); };
+    ws.addEventListener('close', gone);
+    const close = ws.close.bind(ws);
+    ws.close = (...a) => { close(...a); setTimeout(gone, 5000); };
     ws.addEventListener('error', () => {});
   }
 

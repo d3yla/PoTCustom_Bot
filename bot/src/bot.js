@@ -208,6 +208,7 @@ if (sniff) {
           if (panels && await panels.handle(i)) return;
           const user = i.member?.user ?? i.user;
           const arg = i.data?.options?.[0]?.value;
+          if (i.data?.name) log(`discord: /${i.data.name} from ${user?.global_name ?? user?.username ?? user?.id}`);
           if (i.data?.name === 'link') await d.reply(i, (await linking.redeem(arg, user.id, user.global_name ?? user.username)).message);
           else if (i.data?.name === 'unlink') await d.reply(i, linking.unlink(arg, `Discord staff ${user.username}`) ? `Unlinked ${arg}.` : `No link found for ${arg}.`);
         } catch (e) { log(`discord: command failed: ${e.message}`); }
