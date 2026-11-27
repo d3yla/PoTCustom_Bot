@@ -8,7 +8,7 @@ import { connectedIn } from './linking.js';
 import { weatherIn } from './storm.js';
 import { playersIn } from './buffs.js';
 
-const clean = (s) => String(s ?? '').replace(/[\\`*_~|<>@#]/g, '').trim();
+const clean = (s) => String(s ?? '').replace(/[\\`*~|<>@#]/g, '').replace(/_/g, ' ').trim();
 
 export class LiveStatus {
   /** `info()` resolves to { players, server } RCON replies, or null when the game server cannot
@@ -25,10 +25,12 @@ export class LiveStatus {
   render(data) {
     const c = this.cfg;
     const stamp = `Updated <t:${Math.round(this.now() / 1000)}:R>`;
-    if (!data) return `**${c.title}**\n🔴 The server is offline or restarting.\n${stamp}`;
+    const name = c.serverName ?? (/Server Name:\s*(.*?)\s*(?:\/|$)/m.exec(String(data?.server ?? ''))?.[1]) ?? this.lastName ?? c.title;
+    this.lastName = name; // kept so the report still carries the name while the server is down
+    if (!data) return `**${clean(name)}**\nStatus: 🔴 Offline or restarting\n${stamp}`;
     const spawned = new Map(playersIn(data.players).map((p) => [p.id, p]));
     const players = connectedIn(data.players).map((p) => ({ ...p, ...spawned.get(p.id) }));
-    const lines = [`**${c.title}**`, `🟢 Online: **${players.length}** player${players.length === 1 ? '' : 's'}`];
+    const lines = [`**${clean(name)}**`, 'Status: 🟢 Online', `Players online: **${players.length}**`];
     const weather = weatherIn(data.server);
     if (weather) lines.push(`Weather: ${weather}`);
     lines.push(...this.extra());

@@ -1711,8 +1711,8 @@ test('live status: one message, edited each tick; no ids or locations shown', as
   const s = new LiveStatus({ post: async (t) => { posts.push(t); return 'm1'; }, edit: async (id, t) => { edits.push([id, t]); return true; }, info: async () => data, extra: () => ['Next restart: soon'], now: () => 1e12 });
   await s.tick();
   assert.equal(posts.length, 1);
-  assert.match(posts[0], /Online: \*\*2\*\* players/);
-  assert.match(posts[0], /• RexOne: Allosaurus \(42% grown\)/);
+  assert.match(posts[0], /^\*\*S\*\*\nStatus: 🟢 Online\nPlayers online: \*\*2\*\*/);
+  assert.match(posts[0], /• Rex One: Allosaurus \(42% grown\)/);
   assert.match(posts[0], /• New \(choosing a creature\)/);
   assert.match(posts[0], /Weather: Fog\nNext restart: soon/);
   assert.doesNotMatch(posts[0], /111-111-111|X=1/);
@@ -1720,5 +1720,9 @@ test('live status: one message, edited each tick; no ids or locations shown', as
   await s.tick();
   assert.equal(posts.length, 1);
   assert.equal(edits[0][0], 'm1');
-  assert.match(edits[0][1], /offline or restarting/);
+  assert.match(edits[0][1], /^\*\*S\*\*\nStatus: 🔴 Offline or restarting/);
+  const quiet = new LiveStatus({ post: async (t) => { posts.push(t); return 'm2'; }, edit: async () => true, info: async () => ({ players: 'Total Players: 1. \nName: Rex_One / AGID: 111-111-111 / Dinosaur: Allosaurus / Role: - / Marks: 5 / Growth: 0.42 / Location: (X=1 Y=2 Z=3)', server: 'Server Name: Carnage_Survival / UUID: 1 / TimeOfDay: 1 / Weather: Fog' }), cfg: { showNames: false }, now: () => 1e12 });
+  await quiet.tick();
+  assert.match(posts[1], /^\*\*Carnage Survival\*\*/);
+  assert.doesNotMatch(posts[1], /Rex|Allosaurus/);
 });
