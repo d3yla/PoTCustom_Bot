@@ -210,6 +210,12 @@ if (sniff) {
           const arg = i.data?.options?.[0]?.value;
           if (i.data?.name) log(`discord: /${i.data.name} from ${user?.global_name ?? user?.username ?? user?.id}`);
           if (i.data?.name === 'link') await d.reply(i, (await linking.redeem(arg, user.id, user.global_name ?? user.username)).message);
+          // Discord's own command permissions can be opened up by mistake in the server settings,
+          // so /unlink also checks here that the member is staff (admin, manage server, kick or timeout).
+          else if (i.data?.name === 'unlink' && !(BigInt(i.member?.permissions ?? 0) & ((1n << 3n) | (1n << 5n) | (1n << 1n) | (1n << 40n)))) {
+            log(`discord: refused /unlink from ${user?.username}: not staff`);
+            await d.reply(i, 'Only staff can unlink accounts.');
+          }
           else if (i.data?.name === 'unlink') await d.reply(i, linking.unlink(arg, `Discord staff ${user.username}`) ? `Unlinked ${arg}.` : `No link found for ${arg}.`);
         } catch (e) { log(`discord: command failed: ${e.message}`); }
       });
