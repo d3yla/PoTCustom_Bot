@@ -78,7 +78,8 @@ export class Linking {
     do { code = Array.from({ length: 6 }, () => ALPHABET[this.random(ALPHABET.length)]).join(''); } while (this.state.codes[code]);
     this.state.codes[code] = { alderonId: id, name, expires: t + this.cfg.codeMinutes * 60000 };
     this.save();
-    return `Your link code is ${code}. In our Discord, type /link and enter it. The code lasts ${this.cfg.codeMinutes} minutes.`;
+    const where = this.cfg.channelName ? `In the ${this.cfg.channelName} channel of our Discord` : 'In our Discord';
+    return `Your link code is ${code}. ${where}, type /link, pick the command that pops up, and enter the code. It lasts ${this.cfg.codeMinutes} minutes.`;
   }
 
   // ---- in Discord: `/link code` ----------------------------------------------------
