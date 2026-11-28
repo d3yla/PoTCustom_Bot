@@ -1,6 +1,6 @@
 # PoTCustomserver_bot
 
-This bot was designed to reach beyond the limitations of what PotBot can offer. While free of charge, we also continue to improve this bot in its abilities to provide more unique and fun experiences for the game. The intention of this custom bot is to only bring fun and organization. It helps to establish drafts of rules, guidelines, tips & steps while also assisting in providing support based on the given feedback it receives. At the will or command of the user, this bot can create and bring new things into a game server. It will not however, step beyond the limits placed by the game developers. It is not designed to break policies or rules in any way when assisting in creating.
+This bot was designed to reach beyond certain limitations. While free of charge, I also continue to improve this bot in its abilities to provide more unique and fun experiences for the game. The intention of this custom bot is to only bring fun and organization. It helps to establish drafts of rules, guidelines, tips & steps while also assisting in providing support based on the given feedback it receives. At the will or command of the user, this bot can create and bring new things into a game server. It will not however, step beyond the limits placed by the game developers. It is not designed to break policies or rules in any way when assisting in creating.
 
 This is a chat command bot for a Path of Titans dedicated server. Players type `.heal`, `.rules` and so on in chat (the game drops messages that start with `!`, so the prefix is `.`). The bot gets those messages from the server's chat webhook (with the server log as a backup) and runs admin commands through RCON.
 
@@ -69,7 +69,7 @@ server-settings.json              your GUID + RCON password (keep private)
 - **Keep `bLogging=false`** in `[SourceRCON]`. With it on, the server writes the RCON password into its log. To make a new password, run `setup-rcon.ps1 -NewPassword`.
 - **Help is paged:** `help` replies come back in pages. Use `npm run rcon -- help` to see the command list.
 
-## Adding commands
+## Adding Commands
 Edit `bot\config.json` → `commands`. You don't need to change any code:
 
 ```json
@@ -148,7 +148,7 @@ A pool entry can also be tiered: `{ "attribute": "MaxHealth", "tiers": [5, 10, 1
 
 **How bonuses are kept on (measured on a live server).** `GetAttr` returns a stat as it is right now, and the game multiplies some stats by what the creature is doing: a bleed heal rate reads a quarter of its usual value while the creature runs. `ModAttr` and `SetAttr` change the underlying value. Every rebuild of a dinosaur (spawn, each growth tick, about once a minute while growing) resets all stats and drops whatever `ModAttr` added. So the bot does not judge by a stat's value. It leaves two tiny markers (+0.0137) on stats that hold still (`canaries`, default `CombatWeight` and `MaxStamina`): markers present means nothing was rebuilt and nothing is touched; both gone means a rebuild, so every bonus is added once and the markers are replaced. Percentages are taken from the stat's underlying value, which the bot works out from how far the reading moves when it adds the bonus. To remove a bonus the bot uses `SetAttr` back to the recorded value, because the game refuses to lower some stats with a negative `ModAttr`.
 
-## Custom skin prices
+## Custom Skin Prices
 The game has no setting for skin prices, so the bot corrects the price after the sale. It needs the `PlayerPurchase` webhook. When a listed skin is bought, the bot adds or removes marks so the player ends up paying the server's price, and tells them.
 
 ```json
@@ -160,13 +160,13 @@ The game has no setting for skin prices, so the bot corrects the price after the
 
 A plain number is the price of buying the skin; upgrades keep the game's price unless you list them by upgrade level. `labels` gives the name shown to players. Every purchase is written to the bot log with the skin's internal name, which is how to find the names to put in the list. A price above the game's can't stop a purchase: if the player can't afford the extra, the bot takes what they have.
 
-## Survival rewards
+## Survival Bonuses
 A `survival` block under `bonuses` such as `{ "firstHours": 5, "everyHours": 5, "attribute": "DamageMultiplier", "amount": 0.01, "maxBonus": 0.1, "text": "Ability damage is now +{total}%.", "textScale": 100 }` gives a creature that much of a stat for every `everyHours` it stays alive, lost on death. The survival clock itself always runs, because the master role uses it.
 
-## Master role
+## Master Survivalist Role
 `"master": { "role": "Master Survivalist", "hours": 10, "quests": 50, "marks": 50000 }` under `bonuses`. A creature earns it when it has survived `hours` without dying and has itself completed `quests` quests (`PlayerQuestComplete` webhook). The quest count belongs to the creature and is kept through death; the survival clock is not. The player is paid `marks` while on that creature (marks belong to the creature in this game), once per creature, and promoted to `role` if their current role is `None` or one of `replaces`. If the promotion fails, for example because the role has not been created on the game server yet, it is tried again on later checks. Players check progress with `.quests`; an admin wipes a creature's quest count with `.bonus questreset <player>`. A creature that is hatched again starts over.
 
-## Discord roles mirrored into the game
+## Discord Roles Mirrored In Game
 `linking.roleSync` lists Discord roles that linked players should also hold in game, highest priority first:
 
 ```json
@@ -175,14 +175,14 @@ A `survival` block under `bonuses` such as `{ "firstHours": 5, "everyHours": 5, 
 
 The game role must exist in the game server's own role config, which is also where its colour comes from; nothing about the Discord role's look is copied. A player holds one game role at a time, so a mirrored role is only set over no role or over the earned master role, never over a staff role (`exemptRoles`). A player who loses the Discord role, leaves the Discord server or is unlinked goes back to the master role if they have earned it, otherwise to no role (`Demote`). Roles are compared when a player comes online and every `roleSyncSec` (default 300) after that. A player holding a mirrored role who completes the master requirements is still paid and told, but keeps the mirrored role.
 
-## Commands only in some chat channels
+## Commands Restricted to Certain Channels
 `"commandChannels": ["Local"]` makes the bot answer commands only in those chat channels. A command typed elsewhere is ignored without a reply. The linking warnings tell new players which channel to use.
 
-## Daily marks for a Discord role
+## Daily Rewards for Discord Roles
 `"daily": { "marks": 5000, "hours": 24, "discordRoleId": "<discord role id>" }` under `bonuses` pays linked players who hold that Discord role. A player's window of `hours` starts the first time they spawn in after the previous one ended. During it, each creature they already owned when the window started is paid `marks` once, at the moment they spawn in as it (marks belong to the creature and can only be given to the one being played). A creature first seen after the window started waits for the next window. The bot only knows creatures it has seen spawn, so one that has never been played since the bot was installed counts as new the first time.
 
-## Growth Storm
-While the game's weather is rain or a storm, every spawned-in creature that is still growing earns extra growth (`bot/src/storm.js`).
+## Growth Storms
+While the game's weather is rain or a storm, every spawned-in creature that is still growing earns extra growth boost for the duration of that weather (`bot/src/storm.js`).
 
 ```json
 "storm": { "enabled": true, "payoutMinutes": 10, "payoutGrowth": 0.0025, "weather": ["rain", "storm"],
@@ -201,7 +201,7 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 
 `natural` makes the game's own weather trigger storms. Staff can also run one: `.storm 30` starts a 30-minute storm (sets the weather, clears it afterwards), `.storm stop` ends it, and `.storm` on its own shows the status to anyone. Storm control is for the bot's `admins` and for players whose game role is listed in `roles`.
 
-## Account linking: modes and free trial
+## Account Linking: Modes and Free Trial
 
 `bot/src/linking.js`. `linking.mode` is `off`, `warn` (unlinked players get one invitation, nobody is kicked) or `enforce` (an unlinked player is kicked `graceMinutes` after joining). With `linking.trialHours` set, enforce mode first gives each unlinked player that many hours spawned in (time in the character menu or offline does not count), added up over all visits and kept in `links.json`; they are told how much is left once per visit. When it is used up they get the `graceMinutes` timer on every join and are kicked if still unlinked.
 
@@ -209,7 +209,7 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 "linking": { "mode": "enforce", "trialHours": 168, "graceMinutes": 10 }
 ```
 
-### Linking: what Discord must allow
+### Linking: What Discord Must Allow
 
 Players type `.link` in game chat for a code, then `/link` in Discord and enter it. Set `linking.channelName` (e.g. `"verify-yourself"`) and the in-game reply names that channel. For members to be able to run `/link`, three things in the Discord server settings must be right (admins bypass all of them, so test with "View Server As Role"):
 
@@ -231,7 +231,7 @@ The bot logs every slash command it receives (`discord: /link from <name>`) and 
 "playtime": { "enabled": true, "marksPerMinute": 10 }
 ```
 
-## Restart countdown in Discord
+## Restart Countdown in Discord
 
 `bot/src/restarts.js`. Off unless `restarts.enabled` is true. The game server restarts itself at the times in its Game.ini (`ScheduledRestartTimes`, UTC) and shows its own countdown in game; the bot does not restart anything. It posts a notice in a Discord channel before each restart and one when it happens.
 
@@ -241,7 +241,7 @@ The bot logs every slash command it receives (`discord: /link from <name>`) and 
 
 `timesUtc` must match the game's restart times. Notices show the restart time in the reader's own time zone. A notice that gets replaced also carries Discord's live countdown (`{when}`); with `keepOld` the default wording is the fixed "in 5 minutes", because kept notices with a live countdown would all tick down together and read the same. Each new notice deletes the bot's previous one (set `keepOld` to true to keep them). `warnSeconds` adds marks counted in seconds, for example every second of the last minute; set `tickSec` to 1 with those. All marks under a minute share one message, which is edited at each mark and deleted when the restart notice is posted. A mark that cannot be sent in time is skipped, not sent late. `message` and `nowMessage` change the wording (`{when}`, `{time}`, `{minutes}`). The bot needs View Channel and Send Messages in that channel. A bot that starts between two warnings does not post the ones it missed.
 
-## Family growth boost
+## Family Growth Boost
 
 `bot/src/family.js`. Off unless `family.enabled` is true. Needs `bonuses` (it uses the nest parentage recorded there).
 
@@ -251,7 +251,7 @@ The bot logs every slash command it receives (`discord: /link from <name>`) and 
 
 While a nested creature is within `rangeMeters` of the parent it hatched from, the bot adds a share of whatever each of them grew since the last tick (`ModAttr <id> Growth x`). The game itself gives the baby +3% next to its parent (measured), so the baby is topped up to `babyBoost` in total. Jumps larger than `maxPerMinute` (admin commands) are not boosted.
 
-## Marks shop
+## Marks Shop
 
 `bot/src/shop.js`. Off unless `shop.enabled` is true. Players buy tokens with the Marks of the creature being played (`PlayerInfo` to read the balance, `RemoveMarks` to charge). Tokens are kept per player in `inventory.json`, at most `maxItems` (default 10) in total, and only for players linked to Discord.
 
@@ -271,7 +271,7 @@ While a nested creature is within `rangeMeters` of the parent it hatched from, t
 - `weather`: sets the chosen weather for a random whole number of minutes between `minMinutes` and `maxMinutes`. While it lasts the bot puts the weather back each minute if the game changes it; afterwards the game has it back. Refused during a Growth Storm. Keep the storm's weather (`storm.weather`) out of `options`.
 - Any other key with `stormMinutes`: starts a Growth Storm of that length (the same as a staff `.storm <minutes>`) and ends a held weather. Refused while a storm is active. Needs `storm` enabled.
 
-## Daily login streak
+## Daily Login Streak
 
 `bot/src/streak.js`, state in `bot/streaks.json`. Off unless `streak.enabled` is true.
 
@@ -282,7 +282,7 @@ While a nested creature is within `rangeMeters` of the parent it hatched from, t
 
 Once a day (days start at `resetHourUtc`), a linked player who has been spawned in for `minMinutes` is paid the Marks for their streak day; the last `rewards` entry repeats from then on. Missing up to `graceDays` days in a row keeps the streak, more resets it to day 1. Each milestone pays once per player, ever. `.streak` shows a player where they stand.
 
-## Live server report in Discord
+## Live Server Report In Discord
 
 `status.js` keeps one message in a Discord channel up to date (edited every `tickSec`, default 60 s) with who is on the game server: player count, each player's name, species and growth, the weather, an active Growth Storm and the next scheduled restart. AlderonIDs and locations are never shown. While the game server cannot be reached it reads "offline or restarting".
 
