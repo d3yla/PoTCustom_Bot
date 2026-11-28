@@ -82,6 +82,16 @@ Stay alive and your creature hits harder.
 - Quests only count for the creature that did them. They are kept if it dies; the survival clock is not.
 - Reward: **50,000 Marks**, paid to that creature.
 
+## Linking your account to Discord
+
+Linking ties your AlderonID to your Discord account. It unlocks the login streak, the shop and role rewards. New players get a free trial of 7 days of time spawned in; after that you need to be linked to keep playing.
+
+1. In game, type `.link` in chat. You get a 6 character code that lasts 10 minutes.
+2. In our Discord, go to the **verify-yourself** channel and type `/link`.
+3. Pick the CarnageBot command that pops up above the chat box, put your code in the `code` box and send.
+
+Typing `/link CODE` as one normal message does nothing; it has to be the command from the popup. One AlderonID per Discord account. Ask staff if a link needs changing.
+
 ## Fossil Fam
 
 Members with the **Fossil Fam** role in our Discord, whose account is linked, also get:

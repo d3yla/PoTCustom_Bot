@@ -172,6 +172,20 @@ Sitting through `stormMinutes` of storm saves `savesMinutes` of a `growHours` gr
 "linking": { "mode": "enforce", "trialHours": 168, "graceMinutes": 10 }
 ```
 
+### Linking: what Discord must allow
+
+Players type `.link` in game chat for a code, then `/link` in Discord and enter it. Set `linking.channelName` (e.g. `"verify-yourself"`) and the in-game reply names that channel. For members to be able to run `/link`, three things in the Discord server settings must be right (admins bypass all of them, so test with "View Server As Role"):
+
+1. The member's role, or `@everyone` in the linking channel, has **Use Application Commands**.
+2. Server Settings > Integrations > the bot > **Channels** includes the linking channel.
+3. On the same page, `/link` is allowed for `@everyone`.
+
+If a member's `/link CODE` appears as an ordinary chat message, Discord never offered them the command: one of the three is wrong. Bots cannot edit these settings; a server admin has to.
+
+`/unlink` is staff only. Discord hides it by default, and the bot also refuses it unless the member has Administrator, Manage Server, Kick Members or Timeout Members, so a mistake in the Integrations page cannot open it up.
+
+The bot logs every slash command it receives (`discord: /link from <name>`) and every gateway connection. If Discord stops answering heartbeats it reconnects on its own.
+
 ## Playtime Marks
 
 `bot/src/playtime.js`. Off unless `playtime.enabled` is true. Every spawned-in player gets `marksPerMinute` Marks (default 10) for each minute spawned in, on the creature being played, with no chat message. Payouts are not logged individually; a total is logged every `reportMinutes` (default 60).
