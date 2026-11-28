@@ -1,4 +1,6 @@
-# PoT Chat Bot
+# customserver_bot
+
+Game server bot for Path of Titans that goes beyond PoTBot.
 
 A chat command bot for a Path of Titans dedicated server. Players type `.heal`, `.rules` and so on in chat (the game drops messages that start with `!`, so the prefix is `.`). The bot gets those messages from the server's chat webhook (with the server log as a backup) and runs admin commands through RCON.
 
