@@ -58,7 +58,7 @@ server-settings.json              your GUID + RCON password (keep private)
 7. Add your AlderonId to `admins` in `bot\config.json`. It's in `bot\webhook-samples.log` after you join.
 
 ## How it works
-- **Chat in:** the server POSTs every chat message to the bot (`[ServerWebhooks] PlayerChat`, JSON with `PlayerName`, `Message`, `AlderonId`). The server log line `AlderonLogParse: ChannelId: ... Message: ... AlderonId: ...` is a backup source. Duplicates are dropped.
+- **Chat in:** The server posts every chat message to the bot (`[ServerWebhooks] PlayerChat`, JSON with `PlayerName`, `Message`, `AlderonId`). The server log line `AlderonLogParse: ChannelId: ... Message: ... AlderonId: ...` is a backup source. Duplicates are dropped.
 - **Commands out:** sent over RCON on 127.0.0.1:7779. Replies go only to the player who asked, via `systemmessage <player> <text>`.
 - **Admins** are matched by AlderonId (`adminsByIdOnly: true`), so nobody can get admin by copying a name.
 
