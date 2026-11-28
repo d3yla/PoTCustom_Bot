@@ -1,12 +1,12 @@
-# customserver_bot
+# PoTCustomserver_bot
 
-Game server bot for Path of Titans that goes beyond PoTBot.
+This bot was designed to reach beyond the limitations of what PotBot can offer. While free of charge, we also continue to improve this bot in its abilities to provide more unique and fun experiences for the game. The intention of this custom bot is to only bring fun and organization. It helps to establish drafts of rules, guidelines, tips & steps while also assisting in providing support based on the given feedback it receives. At the will or command of the user, this bot can create and bring new things into a game server. It will not however, step beyond the limits placed by the game developers. It is not designed to break policies or rules in any way when assisting in creating.
 
-A chat command bot for a Path of Titans dedicated server. Players type `.heal`, `.rules` and so on in chat (the game drops messages that start with `!`, so the prefix is `.`). The bot gets those messages from the server's chat webhook (with the server log as a backup) and runs admin commands through RCON.
+This is a chat command bot for a Path of Titans dedicated server. Players type `.heal`, `.rules` and so on in chat (the game drops messages that start with `!`, so the prefix is `.`). The bot gets those messages from the server's chat webhook (with the server log as a backup) and runs admin commands through RCON.
 
 It runs the community server CARNAGE SURVIVAL and has grown well past chat commands. Everything here uses only what Alderon gives server owners: RCON, the server webhooks and `Game.ini`. No game mod is needed, and the bot has no npm dependencies (Node 22, about 20 small modules, 64 tests).
 
-## What it does for players
+## What it currently does for players
 
 | Feature | In short |
 | --- | --- |
