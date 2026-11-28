@@ -4,6 +4,41 @@ Game server bot for Path of Titans that goes beyond PoTBot.
 
 A chat command bot for a Path of Titans dedicated server. Players type `.heal`, `.rules` and so on in chat (the game drops messages that start with `!`, so the prefix is `.`). The bot gets those messages from the server's chat webhook (with the server log as a backup) and runs admin commands through RCON.
 
+It runs the community server CARNAGE SURVIVAL and has grown well past chat commands. Everything here uses only what Alderon gives server owners: RCON, the server webhooks and `Game.ini`. No game mod is needed, and the bot has no npm dependencies (Node 22, about 20 small modules, 64 tests).
+
+## What it does for players
+
+| Feature | In short |
+| --- | --- |
+| **Inherits** | Creatures roll permanent stat bonuses as they grow. Babies hatched from a player's nest roll better ones, and re-roll tokens let a player swap a bonus they don't like. |
+| **Growth Storms** | When it rains or storms, creatures that are still growing grow faster. Species are grouped into categories so a slow-growing apex and a small creature are treated fairly. Staff can also start a storm. |
+| **Family growth boost** | A nest baby and its parent both grow faster while they stay close to each other. |
+| **Marks economy** | Marks for every minute spawned in, a daily login streak with rising rewards, and a shop that sells tokens kept in a personal inventory: re-rolls, weather changes and player-started Growth Storms. |
+| **Survival rewards and Master role** | Bonuses for staying alive, and an earned in-game role for players who complete the requirements. |
+| **Discord account linking** | `.link` in game, `/link` in Discord. New players get a free trial of playtime before a link is required. Discord roles can be mirrored into the game. |
+| **Restart countdown** | Posts the scheduled restart warnings in a Discord channel, down to the last second. |
+| **Live server status** | One Discord message, kept up to date: online or offline, player count, weather and the next restart. |
+| **Custom chat commands** | Add a command with a few lines of config: reply text, an RCON command, cooldowns, admin-only, limited to some chat channels. |
+
+The player-facing rules are written up in [docs/player-guide.md](docs/player-guide.md).
+
+## How it is built
+
+```
+game server --(webhooks: chat, spawns, deaths, quests)--> bot --(RCON: admin commands)--> game server
+                                                           |
+                                                           +--> Discord (slash commands, roles, status, restart notices)
+```
+
+- The bot listens for the game server's webhooks, works out what should happen, and acts through RCON commands such as `ModAttr`, `AddMarks`, `Weather` and `SystemMessage`.
+- Each feature is its own module in `bot/src` with its own section below and its own tests in `bot/test`. The tests run against a fake game server, so nothing needs a live server to be checked.
+- Player state (links, inherits, inventories, streaks) is kept in small JSON files next to the bot. Secrets live only in `bot/config.json`, which is not in the repository; `bot/config.example.json` shows the shape.
+- The Discord side is a tiny gateway client written for this bot, with no Discord library.
+
+Design decisions that came from measuring the live game, not guessing, are noted where they matter: for example how `RewardGrowth` scales with each species' growth curve, which is what makes Growth Storm payouts fair across species.
+
+## Running it
+
 ```
 tools/AlderonGamesCmd-Win64.exe   Alderon's server downloader
 scripts/install-server.ps1        download / update the server into .\server
